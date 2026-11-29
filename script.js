@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.0.0',
+        version: '9.0.1',
         label: 'Current release',
+        title: 'Batch background removal and page naming',
+        description: 'ABK Image can now remove backgrounds from selected image layers across multiple pages, with adjustable concurrency and previews before applying results. Rename files supports individual pages or all pages, displays names on page thumbnails and preserves fixed text when editing a page name.'
+    },
+    {
+        version: '9.0.0',
+        label: 'Previous release',
         title: 'Introducing ABK Image',
         description: 'ABK Image brings a layered image editor to the workspace, with multiple pages, image and text editing, blur tools and experimental background removal. Add fixed full-canvas watermarks and editable information boxes, then export a page as WebP or all pages together as a ZIP.'
     },

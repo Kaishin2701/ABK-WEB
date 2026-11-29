@@ -1,0 +1,14 @@
+const assert = require('node:assert/strict');
+const { makeName, uniqueNames } = require('../tools/abk-image/export-names.js');
+assert.equal(makeName('Chelsea Home.png', '{default}'), 'Chelsea Home.webp');
+assert.equal(makeName('Chelsea Home.png', 'KFK - {default name}'), 'KFK - Chelsea Home.webp');
+assert.equal(makeName('Chelsea', 'RFS - {default}'), 'RFS - Chelsea.webp');
+assert.equal(makeName('Arsenal', 'RFS - {default}'), 'RFS - Arsenal.webp');
+assert.equal(makeName('shirt.jpg', '{default} - {default}.webp'), 'shirt - shirt.webp');
+assert.equal(makeName('shirt.png', 'a/b:*?'), 'a_b___.webp');
+assert.equal(makeName('shirt.png', ''), 'shirt.webp');
+assert.deepEqual(uniqueNames(['shirt.jpg', 'Shirt.png', 'shirt (2).png'], '{default}'), ['shirt.webp', 'Shirt (2).webp', 'shirt (2) (2).webp']);
+assert.deepEqual(uniqueNames(['one', 'two'], 'product'), ['product.webp', 'product (2).webp']);
+assert.deepEqual(uniqueNames(['one.png', 'two.png', 'three.png'], ['Special - {default}', '{default}', '{default}']), ['Special - one.webp', 'two.webp', 'three.webp']);
+assert.deepEqual(uniqueNames(['one.png', 'two.png'], ['same', 'same']), ['same.webp', 'same (2).webp']);
+console.log('ABK Image export name tests passed.');
