@@ -348,6 +348,8 @@ main { scroll-behavior: smooth; }
   border: 0;
   background: #101010;
 }
+#tab-abk-image .abk-image-shell { height: auto; min-height: 0; }
+.abk-image-shell .description-tool-frame { height: 900px; }
 .cdf-site-page {
   width: min(100%, 1120px);
   margin: 0 auto;

@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '8.0.0',
+        version: '9.0.0',
         label: 'Current release',
+        title: 'Introducing ABK Image',
+        description: 'ABK Image brings a layered image editor to the workspace, with multiple pages, image and text editing, blur tools and experimental background removal. Add fixed full-canvas watermarks and editable information boxes, then export a page as WebP or all pages together as a ZIP.'
+    },
+    {
+        version: '8.0.0',
+        label: 'Previous release',
         title: 'Introducing News',
         description: 'The new News tab displays announcements directly from Google Docs, with expandable cards, images and supported formatting. Users are prompted to view new announcements when opening Tools, with a reminder after five hours. Deleted document tabs no longer appear as announcements.'
     },
@@ -266,6 +272,16 @@ function skuExportCsv() {
 
 document.addEventListener('DOMContentLoaded', () => {
     renderUpdateLog();
+    const imageFrame = document.getElementById('abk-image-frame');
+    imageFrame?.addEventListener('load', () => {
+        const frameBody = imageFrame.contentDocument?.body;
+        if (!frameBody) return;
+        const resizeFrame = () => {
+            imageFrame.style.height = `${Math.ceil(frameBody.getBoundingClientRect().height)}px`;
+        };
+        new ResizeObserver(resizeFrame).observe(frameBody);
+        resizeFrame();
+    });
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && document.getElementById('top-navigation')?.classList.contains('tool-open')) {
             returnToToolLibrary();
