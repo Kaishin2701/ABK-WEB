@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.1.1',
+        version: '9.2.0',
         label: 'Current release',
+        title: 'A more flexible ABK Image editor',
+        description: 'ABK Image now includes alignment guides, improved layer handles and rotation, Ctrl + scroll canvas zoom, and hold-and-scroll image resizing. Image effects are available in the contextual toolbar, with one-click background removal using the selected downloaded model. Blur supports adjustable brush strokes and a temporary green preview, while the desktop workspace adapts to the screen.'
+    },
+    {
+        version: '9.1.1',
+        label: 'Previous release',
         title: 'Website analytics and News fix',
         description: 'ABK Web now uses Cloudflare Web Analytics for aggregate website traffic insights. News also supports the latest Google Docs tab structure, restoring announcement loading.'
     },
@@ -9,7 +15,7 @@ const UPDATE_LOG_ENTRIES = [
         version: '9.1.0',
         label: 'Previous release',
         title: 'More background removal models',
-        description: 'ABK Image now offers ORMBG, IS-Net General, U²-Net and U²-NetP for single-layer and batch background removal. Download and check a model before use; downloaded model files can be reused from browser storage while available.'
+        description: 'ABK Image now offers ORMBG, IS-Net General, U?-Net and U?-NetP for single-layer and batch background removal. Download and check a model before use; downloaded model files can be reused from browser storage while available.'
     },
     {
         version: '9.0.1',
@@ -45,7 +51,7 @@ const UPDATE_LOG_ENTRIES = [
         version: '7.2.1',
         label: 'Previous release',
         title: 'A fresh ABK home',
-        description: 'The new Home introduces an animated wireframe sphere, direct shortcuts to key tools and a cleaner What’s New section with expandable release history. The Home and Tools navigation is balanced, and Auto Watermark Plus now highlights the image upload area on hover.'
+        description: 'The new Home introduces an animated wireframe sphere, direct shortcuts to key tools and a cleaner What?s New section with expandable release history. The Home and Tools navigation is balanced, and Auto Watermark Plus now highlights the image upload area on hover.'
     },
     {
         version: '7.2.0',
@@ -135,7 +141,7 @@ const UPDATE_LOG_ENTRIES = [
         version: '6.2.3',
         label: 'Previous release',
         title: 'Bundle option consistency',
-        description: 'Bundle descriptions now distinguish one shared badge option from per-item badge options, group duplicate kit types as Home (×2), clarify audience-specific shirt products and reduce repeated no-socks warnings. A grouped no-socks warning now passes validation when every affected item is named, and Champion status is selected directly with the trophy icon.'
+        description: 'Bundle descriptions now distinguish one shared badge option from per-item badge options, group duplicate kit types as Home (?2), clarify audience-specific shirt products and reduce repeated no-socks warnings. A grouped no-socks warning now passes validation when every affected item is named, and Champion status is selected directly with the trophy icon.'
     },
 ];
 
@@ -153,7 +159,7 @@ function renderUpdateLog() {
             const expanded = button.getAttribute('aria-expanded') === 'true';
             list.querySelectorAll('.home-update-item').forEach((item, index) => { if (index >= 3) { item.hidden = expanded; if (expanded) item.open = false; } });
             button.setAttribute('aria-expanded', String(!expanded));
-            button.textContent = expanded ? 'View all updates →' : 'Show fewer updates ↑';
+            button.textContent = expanded ? 'View all updates ?' : 'Show fewer updates ?';
         });
     }
 }
@@ -221,7 +227,7 @@ function skuGenerate() {
     const baseCode = document.getElementById('sku-base-code').value.trim();
     
     if (!baseCode) {
-        alert('âš ï¸ Vui lÃ²ng nháº­p Base Product Code');
+        alert('?????? Vui l??ng nh???p Base Product Code');
         return;
     }
 
@@ -229,47 +235,47 @@ function skuGenerate() {
     currentSkuVariants = skuAuto.generateAllVariants(baseCode);
     
     if (currentSkuVariants.length === 0) {
-        alert('âŒ Base code khÃ´ng há»£p lá»‡! Cáº§n chá»©a: ADK/KD, KD hoáº·c AD');
+        alert('??? Base code kh??ng h???p l???! C???n ch???a: ADK/KD, KD ho???c AD');
         return;
     }
 
-    // Display as text (má»—i dÃ²ng 1 SKU)
+    // Display as text (m???i d??ng 1 SKU)
     const outputText = currentSkuVariants.join('\n');
     document.getElementById('sku-output').value = outputText;
     
     const infoDiv = document.getElementById('sku-info');
-    infoDiv.innerHTML = `âœ… ${currentSkuVariants.length} variants Ä‘Æ°á»£c táº¡o - Copy táº¥t cáº£ rá»“i paste vÃ o Excel`;
+    infoDiv.innerHTML = `??? ${currentSkuVariants.length} variants ???????c t???o - Copy t???t c??? r???i paste v??o Excel`;
     infoDiv.style.display = 'block';
 }
 
 function copySingleSku(sku) {
     navigator.clipboard.writeText(sku).then(() => {
-        alert(`âœ… Copied: ${sku}`);
+        alert(`??? Copied: ${sku}`);
     });
 }
 
 function skuCopyAll() {
     if (currentSkuVariants.length === 0) {
-        alert('âš ï¸ Vui lÃ²ng Generate trÆ°á»›c');
+        alert('?????? Vui l??ng Generate tr?????c');
         return;
     }
     
     const textArea = document.getElementById('sku-output');
     textArea.select();
     document.execCommand('copy');
-    alert(`âœ… Copied ${currentSkuVariants.length} SKUs to clipboard!`);
+    alert(`??? Copied ${currentSkuVariants.length} SKUs to clipboard!`);
 }
 
 function skuClearForm() {
     document.getElementById('sku-base-code').value = '';
-    document.getElementById('sku-output').value = 'Nháº­p base code vÃ  báº¥m Generate Ä‘á»ƒ xem káº¿t quáº£';
+    document.getElementById('sku-output').value = 'Nh???p base code v?? b???m Generate ????? xem k???t qu???';
     document.getElementById('sku-info').style.display = 'none';
     currentSkuVariants = [];
 }
 
 function skuExportCsv() {
     if (currentSkuVariants.length === 0) {
-        alert('âš ï¸ Vui lÃ²ng Generate trÆ°á»›c');
+        alert('?????? Vui l??ng Generate tr?????c');
         return;
     }
     
@@ -290,16 +296,6 @@ function skuExportCsv() {
 
 document.addEventListener('DOMContentLoaded', () => {
     renderUpdateLog();
-    const imageFrame = document.getElementById('abk-image-frame');
-    imageFrame?.addEventListener('load', () => {
-        const frameBody = imageFrame.contentDocument?.body;
-        if (!frameBody) return;
-        const resizeFrame = () => {
-            imageFrame.style.height = `${Math.ceil(frameBody.getBoundingClientRect().height)}px`;
-        };
-        new ResizeObserver(resizeFrame).observe(frameBody);
-        resizeFrame();
-    });
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && document.getElementById('top-navigation')?.classList.contains('tool-open')) {
             returnToToolLibrary();

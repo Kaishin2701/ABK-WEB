@@ -355,6 +355,15 @@ main { scroll-behavior: smooth; }
 }
 #tab-abk-image .abk-image-shell { height: auto; min-height: 0; }
 .abk-image-shell .description-tool-frame { height: 900px; }
+@media (min-width: 1051px) {
+  body:has(#tab-abk-image.active) { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+  body:has(#tab-abk-image.active) > .top-toolbar { flex: none; }
+  body:has(#tab-abk-image.active) > main { width: 100%; flex: 1; min-height: 0; padding: 8px 24px; display: flex; flex-direction: column; }
+  #tab-abk-image.active { flex: 1; min-height: 0; }
+  #tab-abk-image .header-title { flex: none; }
+  #tab-abk-image .abk-image-shell { flex: 1; height: 0; min-height: 0; }
+  #tab-abk-image .abk-image-shell .description-tool-frame { height: 100%; }
+}
 .cdf-site-page {
   width: min(100%, 1120px);
   margin: 0 auto;
