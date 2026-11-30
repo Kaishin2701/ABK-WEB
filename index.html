@@ -23,7 +23,7 @@
                 <button class="top-tab" type="button" data-section="announcements" onclick="switchTab('tab-announcements')">News</button>
                 <button class="top-tab" type="button" data-section="tools" onclick="switchTab('tab-tool-library')">Tools</button>
             </div>
-            <button id="tool-back-button" class="top-tab nav-back" type="button" onclick="returnToToolLibrary()" aria-hidden="true" tabindex="-1"><span aria-hidden="true">?</span><span id="nav-back-label">All tools</span></button>
+            <button id="tool-back-button" class="top-tab nav-back" type="button" onclick="returnToToolLibrary()" aria-hidden="true" tabindex="-1"><span aria-hidden="true">←</span><span id="nav-back-label">All tools</span></button>
         </nav>
         <div class="app-version">Ver 9.2.0 Web</div>
     </header>
@@ -124,7 +124,7 @@
                     <p id="wm-item-original" class="muted"></p>
                     <label for="wm-item-zoom">Image zoom <span id="wm-item-zoom-value">100%</span></label><input id="wm-item-zoom" type="range" min="25" max="300" step="1" value="100"><button id="wm-item-reset-transform" class="btn-secondary" type="button">Reset position and zoom</button>
                     <label for="wm-item-name">Custom output name</label><input id="wm-item-name" type="text" placeholder="Leave blank to use the shared rename formula" maxlength="180"><p class="muted">The .webp extension is added automatically.</p>
-                    <label for="wm-item-watermark">Watermark for this image</label><select id="wm-item-watermark"><option value="shared">Use shared watermark</option><option value="none">No watermark</option><option value="custom">Upload a watermark?</option></select>
+                    <label for="wm-item-watermark">Watermark for this image</label><select id="wm-item-watermark"><option value="shared">Use shared watermark</option><option value="none">No watermark</option><option value="custom">Upload a watermark…</option></select>
                     <input id="wm-item-watermark-file" type="file" accept="image/*" hidden><p id="wm-item-watermark-note" class="muted"></p>
                     <div id="wm-text-fields" hidden>
                         <label for="wm-text-title">Product name</label><input id="wm-text-title" type="text" maxlength="90" placeholder="Leave blank for no text boxes">
@@ -233,7 +233,7 @@
             <div class="group-box">
                 <div class="lbl-title">BASE PRODUCT CODE</div>
                 <div class="input-row">
-                    <input type="text" id="sku-base-code" placeholder="VD: SHIRT_ADK/KD ho???c HOODIE_KD ho???c PANTS_AD">
+                    <input type="text" id="sku-base-code" placeholder="VD: SHIRT_ADK/KD hoáº·c HOODIE_KD hoáº·c PANTS_AD">
                     <button class="btn-accent" onclick="skuGenerate()">Generate</button>
                 </div>
                 <div id="sku-info" style="color:#999; font-size:12px; margin-top:8px; display:none"></div>
@@ -363,13 +363,13 @@
                 <p>Choose a workspace below. Your selected tool opens without leaving ABK Web.</p>
             </section>
             <section aria-labelledby="hot-tools-title">
-                <h2 id="hot-tools-title" class="tool-library-section-title"><span aria-hidden="true">?</span> HOT</h2>
+                <h2 id="hot-tools-title" class="tool-library-section-title"><span aria-hidden="true">✦</span> HOT</h2>
                 <div class="tool-library-grid tool-library-hot-grid" aria-label="Hot tools">
                 <button class="tool-card" type="button" data-tab-target="tab-abk-image" onclick="openTool('tab-abk-image')">
-                    <span class="tool-card-icon" aria-hidden="true">?</span><span class="tool-card-copy"><strong>ABK Image</strong><small>Edit images, layers and watermarks.</small></span><span class="tool-card-arrow" aria-hidden="true">?</span>
+                    <span class="tool-card-icon" aria-hidden="true">▧</span><span class="tool-card-copy"><strong>ABK Image</strong><small>Edit images, layers and watermarks.</small></span><span class="tool-card-arrow" aria-hidden="true">→</span>
                 </button>
                 <button class="tool-card" type="button" data-tab-target="tab-create-description" onclick="openTool('tab-create-description')">
-                    <span class="tool-card-icon" aria-hidden="true">?</span><span class="tool-card-copy"><strong>Create Description</strong><small>Generate and audit product descriptions.</small></span><span class="tool-card-arrow" aria-hidden="true">?</span>
+                    <span class="tool-card-icon" aria-hidden="true">✦</span><span class="tool-card-copy"><strong>Create Description</strong><small>Generate and audit product descriptions.</small></span><span class="tool-card-arrow" aria-hidden="true">→</span>
                 </button>
                 </div>
             </section>
@@ -377,19 +377,19 @@
                 <h2 id="more-tools-title" class="tool-library-section-title">More tools</h2>
                 <div class="tool-library-grid" aria-label="More tools">
                 <button class="tool-card" type="button" data-tab-target="tab-auto-watermark" onclick="openTool('tab-auto-watermark')">
-                    <span class="tool-card-icon" aria-hidden="true">?</span><span class="tool-card-copy"><strong>Auto Watermark</strong><small>Process and watermark product images.</small></span><span class="tool-card-arrow" aria-hidden="true">?</span>
+                    <span class="tool-card-icon" aria-hidden="true">◈</span><span class="tool-card-copy"><strong>Auto Watermark</strong><small>Process and watermark product images.</small></span><span class="tool-card-arrow" aria-hidden="true">→</span>
                 </button>
                 <button class="tool-card" type="button" data-tab-target="tab-linkcheck" onclick="openTool('tab-linkcheck')">
-                    <span class="tool-card-icon" aria-hidden="true">?</span><span class="tool-card-copy"><strong>Link Checker</strong><small>Check product URLs in bulk.</small></span><span class="tool-card-arrow" aria-hidden="true">?</span>
+                    <span class="tool-card-icon" aria-hidden="true">↗</span><span class="tool-card-copy"><strong>Link Checker</strong><small>Check product URLs in bulk.</small></span><span class="tool-card-arrow" aria-hidden="true">→</span>
                 </button>
                 <button class="tool-card" type="button" data-tab-target="tab-cleaner" onclick="openTool('tab-cleaner')">
-                    <span class="tool-card-icon" aria-hidden="true">&lt;/&gt;</span><span class="tool-card-copy"><strong>HTML Cleaner</strong><small>Clean and prepare HTML content.</small></span><span class="tool-card-arrow" aria-hidden="true">?</span>
+                    <span class="tool-card-icon" aria-hidden="true">&lt;/&gt;</span><span class="tool-card-copy"><strong>HTML Cleaner</strong><small>Clean and prepare HTML content.</small></span><span class="tool-card-arrow" aria-hidden="true">→</span>
                 </button>
                 <button class="tool-card" type="button" data-tab-target="tab-sku" onclick="openTool('tab-sku')">
-                    <span class="tool-card-icon" aria-hidden="true">#</span><span class="tool-card-copy"><strong>SKU Generator</strong><small>Create product SKU variations.</small></span><span class="tool-card-arrow" aria-hidden="true">?</span>
+                    <span class="tool-card-icon" aria-hidden="true">#</span><span class="tool-card-copy"><strong>SKU Generator</strong><small>Create product SKU variations.</small></span><span class="tool-card-arrow" aria-hidden="true">→</span>
                 </button>
                 <button class="tool-card" type="button" data-tab-target="tab-product" onclick="openTool('tab-product')">
-                    <span class="tool-card-icon" aria-hidden="true">?</span><span class="tool-card-copy"><strong>Product Checker</strong><small>Audit listings across supported websites.</small></span><span class="tool-card-arrow" aria-hidden="true">?</span>
+                    <span class="tool-card-icon" aria-hidden="true">✓</span><span class="tool-card-copy"><strong>Product Checker</strong><small>Audit listings across supported websites.</small></span><span class="tool-card-arrow" aria-hidden="true">→</span>
                 </button>
                 </div>
             </section>
@@ -397,12 +397,12 @@
 
         <div id="tab-information" class="tab-content active information-page">
             <section class="home-hero" aria-labelledby="home-title">
-                <div class="home-copy"><p class="home-eyebrow">Your creative workspace</p><h1 id="home-title">Work smarter.<br><span>Create more.</span></h1><p class="home-intro">Everything you need to manage product content and creative workflows, brought together in one place.</p><div class="home-actions"><button class="home-button home-button-primary" type="button" onclick="switchTab('tab-tool-library')">Explore the workspace <span aria-hidden="true">?</span></button><a class="home-button" href="#home-update-log">View update log</a></div></div>
+                <div class="home-copy"><p class="home-eyebrow">Your creative workspace</p><h1 id="home-title">Work smarter.<br><span>Create more.</span></h1><p class="home-intro">Everything you need to manage product content and creative workflows, brought together in one place.</p><div class="home-actions"><button class="home-button home-button-primary" type="button" onclick="switchTab('tab-tool-library')">Explore the workspace <span aria-hidden="true">→</span></button><a class="home-button" href="#home-update-log">View update log</a></div></div>
                 <div class="home-scene" id="home-rubik-interaction" role="img" aria-label="ABK Rubik cube. Move or drag to rotate."><div class="home-rubik-tilt" id="home-rubik-tilt" aria-hidden="true"><div class="home-rubik" id="home-rubik"></div></div><div class="home-scene-label"><strong>Built for your workflow</strong><span>Move or drag to rotate.</span></div></div>
             </section>
-            <section class="home-shortcuts" aria-labelledby="home-shortcuts-title"><div class="home-section-head"><div><p class="home-eyebrow">The workspace</p><h2 id="home-shortcuts-title">Your tools, together.</h2></div><button type="button" onclick="switchTab('tab-tool-library')">View all tools ?</button></div><div class="home-card-grid"><button class="home-tool-card" type="button" onclick="openTool('tab-auto-watermark')"><span class="home-tool-icon">?</span><strong>Auto Watermark</strong><small>Prepare and watermark product images.</small></button><button class="home-tool-card" type="button" onclick="openTool('tab-create-description')"><span class="home-tool-icon">?</span><strong>Create Description</strong><small>Build consistent product descriptions.</small></button><button class="home-tool-card" type="button" onclick="openTool('tab-product')"><span class="home-tool-icon">?</span><strong>Product Checker</strong><small>Review product information in one place.</small></button></div></section>
+            <section class="home-shortcuts" aria-labelledby="home-shortcuts-title"><div class="home-section-head"><div><p class="home-eyebrow">The workspace</p><h2 id="home-shortcuts-title">Your tools, together.</h2></div><button type="button" onclick="switchTab('tab-tool-library')">View all tools →</button></div><div class="home-card-grid"><button class="home-tool-card" type="button" onclick="openTool('tab-auto-watermark')"><span class="home-tool-icon">◈</span><strong>Auto Watermark</strong><small>Prepare and watermark product images.</small></button><button class="home-tool-card" type="button" onclick="openTool('tab-create-description')"><span class="home-tool-icon">✎</span><strong>Create Description</strong><small>Build consistent product descriptions.</small></button><button class="home-tool-card" type="button" onclick="openTool('tab-product')"><span class="home-tool-icon">✓</span><strong>Product Checker</strong><small>Review product information in one place.</small></button></div></section>
             <section id="home-update-log" class="home-updates" aria-labelledby="home-updates-title">
-                <div class="home-section-head"><div><p class="home-eyebrow">The latest from ABK</p><h2 id="home-updates-title">What's new</h2></div><button type="button" id="show-all-updates" aria-expanded="false" aria-controls="update-log-list">View all updates ?</button></div>
+                <div class="home-section-head"><div><p class="home-eyebrow">The latest from ABK</p><h2 id="home-updates-title">What's new</h2></div><button type="button" id="show-all-updates" aria-expanded="false" aria-controls="update-log-list">View all updates →</button></div>
                 <div id="update-log-list" class="home-updates-list"></div>
             </section>
         </div>
