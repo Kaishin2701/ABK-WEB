@@ -38,8 +38,12 @@
     for (const match of html.matchAll(pattern)) {
       let chunk;
       try { chunk = JSON.parse(match[1]); } catch (_) { continue; }
-      if (!Array.isArray(chunk.chunk)) continue;
-      for (const entry of chunk.chunk) {
+      const entries = Array.isArray(chunk.chunk)
+        ? chunk.chunk
+        : Array.isArray(chunk.parts)
+          ? chunk.parts.flatMap(part => Array.isArray(part?.commands) ? part.commands : [])
+          : [];
+      for (const entry of entries) {
         if (entry.ty === 'mkch' && typeof entry.d?.[0]?.[1] === 'string') found.set('t.0', entry.d[0][1]);
         if (entry.ty === 'ac' && /^t\.[a-z0-9]+$/i.test(entry.d?.[0] || '') && typeof entry.d?.[1]?.[1] === 'string') found.set(entry.d[0], entry.d[1][1]);
         if (entry.ty === 'dc' && typeof entry.d?.[0] === 'string') found.delete(entry.d[0] || 't.0');

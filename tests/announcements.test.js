@@ -9,6 +9,11 @@ const fixture = `DOCS_modelChunk = ${JSON.stringify({ chunk: [
 ] })}; DOCS_modelChunkLoadStart`;
 assert.deepEqual(extractTabs(fixture), [{ id: 't.0', title: 'First' }, { id: 't.abc123', title: 'Second' }]);
 assert.deepEqual(extractTabs(fixture + fixture), [{ id: 't.0', title: 'First' }, { id: 't.abc123', title: 'Second' }]);
+const partsFixture = 'DOCS_modelChunk = ' + JSON.stringify({parts:[
+  {commands:[{ty:'mkch',d:[[1,'-']]},{ty:'ac',d:['t.abc123',[1,'Second'],[1]]}]},
+  {commands:[{ty:'ac',d:['t.def456',[1,'Third'],[2]]},{ty:'dc',d:['',[0],0]}]}
+]}) + '; DOCS_modelChunkLoadStart';
+assert.deepEqual(extractTabs(partsFixture), [{ id: 't.abc123', title: 'Second' }, { id: 't.def456', title: 'Third' }]);
 const deletedFirst = `DOCS_modelChunk = ${JSON.stringify({chunk:[{ty:'mkch',d:[[1,'-']]},{ty:'ac',d:['t.abc123',[1,'Second'],[1]]},{ty:'dc',d:['',[0],0]}]})}; DOCS_modelChunkLoadStart`;
 assert.deepEqual(extractTabs(deletedFirst), [{ id: 't.abc123', title: 'Second' }]);
 const deletedOther = `DOCS_modelChunk = ${JSON.stringify({chunk:[{ty:'mkch',d:[[1,'First']]},{ty:'ac',d:['t.abc123',[1,'Second'],[1]]},{ty:'dc',d:['t.abc123',[0],0]}]})}; DOCS_modelChunkLoadStart`;

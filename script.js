@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.1.0',
+        version: '9.1.1',
         label: 'Current release',
+        title: 'Website analytics and News fix',
+        description: 'ABK Web now uses Cloudflare Web Analytics for aggregate website traffic insights. News also supports the latest Google Docs tab structure, restoring announcement loading.'
+    },
+    {
+        version: '9.1.0',
+        label: 'Previous release',
         title: 'More background removal models',
         description: 'ABK Image now offers ORMBG, IS-Net General, U²-Net and U²-NetP for single-layer and batch background removal. Download and check a model before use; downloaded model files can be reused from browser storage while available.'
     },
