@@ -14,10 +14,11 @@ function createHarness() {
     elements[id] = { value: '', disabled: false, hidden: false, textContent: '', addEventListener(){}, reportValidity(){return true}, close(){} };
   }
   elements.bgBatchConcurrency.value = '2';
-  let active = 0, peak = 0, workers = 0;
+  let active = 0, peak = 0, workers = 0, requestedModels = [];
   class FakeWorker {
     constructor(){ workers++; this.terminated = false; }
-    postMessage({src}){
+    postMessage({src,model}){
+      requestedModels.push(model);
       active++; peak = Math.max(peak, active);
       setTimeout(() => {
         active--;
@@ -35,16 +36,17 @@ function createHarness() {
   };
   vm.createContext(context);
   vm.runInContext(block + '\nthis.setJob = job => { backgroundBatch=job }; this.getJob=()=>backgroundBatch;', context);
-  return { context, elements, stats:()=>({active,peak,workers}) };
+  return { context, elements, stats:()=>({active,peak,workers,requestedModels}) };
 }
 function entry(source){
   return {source,checkbox:{checked:true,disabled:false},thumbnail:{},status:{},result:null};
 }
 async function run(){
   let h = createHarness(), entries = [entry('one'),entry('fail'),entry('three')];
-  h.context.setJob({entries,workers:new Set(),running:false,cancelled:false});
+  h.context.setJob({entries,workers:new Set(),running:false,cancelled:false,model:'isnet'});
   await h.elements.bgBatchStart.onclick();
   assert.equal(h.stats().peak,2);
+  assert.ok(h.stats().requestedModels.every(model=>model==='isnet'));
   assert.equal(h.elements.bgBatchProgress.value,3);
   assert.equal(entries.filter(item=>item.result).length,2);
   assert.match(entries[1].status.textContent,/Failed/);

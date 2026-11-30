@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.0.1',
+        version: '9.1.0',
         label: 'Current release',
+        title: 'More background removal models',
+        description: 'ABK Image now offers ORMBG, IS-Net General, U²-Net and U²-NetP for single-layer and batch background removal. Download and check a model before use; downloaded model files can be reused from browser storage while available.'
+    },
+    {
+        version: '9.0.1',
+        label: 'Previous release',
         title: 'Batch background removal and page naming',
         description: 'ABK Image can now remove backgrounds from selected image layers across multiple pages, with adjustable concurrency and previews before applying results. Rename files supports individual pages or all pages, displays names on page thumbnails and preserves fixed text when editing a page name.'
     },

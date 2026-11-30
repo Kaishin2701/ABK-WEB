@@ -140,11 +140,11 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
   canvas.addEventListener('pointerdown',event=>{const layer=selected();if(blurPanel.hidden||!layer?.image||layer.locked||!layer.visible||currentBlur(layer).mode!=='brush'||event.button!==0||!hit(layer,point(event)))return;event.stopImmediatePropagation();event.preventDefault();captureBlur(layer);remember();const blur=currentBlur(layer),stroke={erase:blurSettings.brush==='erase',size:blurSettings.size,strength:blurSettings.strength,points:[imagePoint(layer,point(event))]};layer.blur={...blur,strokes:[...(blur.strokes||[]),stroke]};blurSettings.stroke={layer,pointer:event.pointerId,stroke};canvas.setPointerCapture(event.pointerId);draw(ctx,true)},true);
   canvas.addEventListener('pointermove',event=>{const active=blurSettings.stroke;if(!active||active.pointer!==event.pointerId)return;event.stopImmediatePropagation();const p=imagePoint(active.layer,point(event));active.stroke.points.push({x:Math.max(0,Math.min(1,p.x)),y:Math.max(0,Math.min(1,p.y))});draw(ctx,true)},true);
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,event=>{if(!blurSettings.stroke||blurSettings.stroke.pointer!==event.pointerId)return;event.stopImmediatePropagation();blurSettings.stroke=null;render()},true);
-  const backgroundDialog=$('backgroundDialog');let backgroundJob=null;
+  const backgroundDialog=$('backgroundDialog');let backgroundJob=null,backgroundModel='ormbg';
   function renderBackgroundRestore(){const layer=selected();if(!layer?.originalSrc||layer.src===layer.originalSrc||!layer.image)return;const restoreButton=button('Restore original image','Restore the original before background removal',async()=>{if(layer.locked){notify('Unlock the layer first.');return}const page=batch.current,source=layer.src;try{const image=await loadImage(layer.originalSrc);if(batch.current!==page||!state.layers.includes(layer)||layer.src!==source){notify('The layer changed; original image was not restored.');return}remember();layer.src=layer.originalSrc;layer.image=image;render();notify('Original image restored.')}catch(_){notify('Could not restore the original image.')}});properties.append(restoreButton)}
   function cancelBackgroundJob(){if(backgroundJob?.worker)backgroundJob.worker.terminate();backgroundJob=null;$('backgroundApply').disabled=true;}
   backgroundDialog.addEventListener('close',cancelBackgroundJob);$('backgroundCancel').onclick=()=>backgroundDialog.close();
-  function startSingleBackground(){const layer=selected();if(batch.busy){notify('Wait until batch processing finishes.');return}if(!layer?.image){notify('Select an image layer first.');return}if(layer.locked||!layer.visible){notify('Select a visible, unlocked image layer.');return}if(!/^data:image\/(png|jpeg|webp);base64,/i.test(layer.src||'')){notify('Use an uploaded local image.');return}cancelBackgroundJob();const job={page:batch.current,layer,source:layer.src,worker:null,result:null};backgroundJob=job;$('backgroundBefore').src=job.source;$('backgroundAfter').removeAttribute('src');$('backgroundStatus').textContent='Starting background removal…';$('backgroundProgress').removeAttribute('value');$('backgroundApply').disabled=true;backgroundDialog.showModal();try{job.worker=new Worker('abk-background-worker.js?v=1',{type:'module'});job.worker.onmessage=async event=>{if(backgroundJob!==job)return;const message=event.data||{};if(message.type==='status'){$('backgroundStatus').textContent=message.message;$('backgroundProgress').removeAttribute('value')}else if(message.type==='progress'){$('backgroundStatus').textContent=`Downloading model file: ${message.value}%`;$('backgroundProgress').value=message.value}else if(message.type==='ready'){$('backgroundStatus').textContent='Model ready. Processing image…';$('backgroundProgress').removeAttribute('value')}else if(message.type==='error'){$('backgroundStatus').textContent=`Could not remove background: ${message.message}. Check your connection and try again.`;job.worker.terminate();job.worker=null}else if(message.type==='result'){try{const {width,height,pixels}=message;if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>50000000||!(pixels instanceof ArrayBuffer)||pixels.byteLength!==width*height*4)throw Error('Invalid image data');const output=document.createElement('canvas');output.width=width;output.height=height;output.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),width,height),0,0);job.result=output.toDataURL('image/png');$('backgroundAfter').src=job.result;$('backgroundStatus').textContent='Preview ready. Check the edges before applying.';$('backgroundProgress').value=100;$('backgroundApply').disabled=false}catch(error){$('backgroundStatus').textContent=`Could not prepare preview: ${error.message}`}finally{job.worker.terminate();job.worker=null}}};job.worker.onerror=()=>{if(backgroundJob!==job)return;$('backgroundStatus').textContent='Unable to load or run the AI model. Check your connection and use a local server.';job.worker.terminate();job.worker=null};job.worker.postMessage({type:'remove',src:job.source})}catch(_){$('backgroundStatus').textContent='This browser could not start the background-removal worker.'}};
+  function startSingleBackground(){const layer=selected();if(batch.busy){notify('Wait until batch processing finishes.');return}if(!layer?.image){notify('Select an image layer first.');return}if(layer.locked||!layer.visible){notify('Select a visible, unlocked image layer.');return}if(!/^data:image\/(png|jpeg|webp);base64,/i.test(layer.src||'')){notify('Use an uploaded local image.');return}cancelBackgroundJob();const job={page:batch.current,layer,source:layer.src,model:backgroundModel,worker:null,result:null};backgroundJob=job;$('backgroundBefore').src=job.source;$('backgroundAfter').removeAttribute('src');$('backgroundStatus').textContent='Starting background removal…';$('backgroundProgress').removeAttribute('value');$('backgroundApply').disabled=true;backgroundDialog.showModal();try{job.worker=new Worker('abk-background-worker.js?v=3',{type:'module'});job.worker.onmessage=async event=>{if(backgroundJob!==job)return;const message=event.data||{};if(message.type==='status'){$('backgroundStatus').textContent=message.message;$('backgroundProgress').removeAttribute('value')}else if(message.type==='progress'){$('backgroundStatus').textContent=`Downloading model file: ${message.value}%`;$('backgroundProgress').value=message.value}else if(message.type==='ready'){$('backgroundStatus').textContent='Model ready. Processing image…';$('backgroundProgress').removeAttribute('value')}else if(message.type==='error'){$('backgroundStatus').textContent=`Could not remove background: ${message.message}. Check your connection and try again.`;job.worker.terminate();job.worker=null}else if(message.type==='result'){try{const {width,height,pixels}=message;if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>50000000||!(pixels instanceof ArrayBuffer)||pixels.byteLength!==width*height*4)throw Error('Invalid image data');const output=document.createElement('canvas');output.width=width;output.height=height;output.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),width,height),0,0);job.result=output.toDataURL('image/png');$('backgroundAfter').src=job.result;$('backgroundStatus').textContent='Preview ready. Check the edges before applying.';$('backgroundProgress').value=100;$('backgroundApply').disabled=false}catch(error){$('backgroundStatus').textContent=`Could not prepare preview: ${error.message}`}finally{job.worker.terminate();job.worker=null}}};job.worker.onerror=()=>{if(backgroundJob!==job)return;$('backgroundStatus').textContent='Unable to load or run the AI model. Check your connection and use a local server.';job.worker.terminate();job.worker=null};job.worker.postMessage({type:'remove',src:job.source,model:job.model})}catch(_){$('backgroundStatus').textContent='This browser could not start the background-removal worker.'}};
   $('backgroundApply').onclick=async()=>{const job=backgroundJob;if(!job?.result)return;$('backgroundApply').disabled=true;try{const image=await loadImage(job.result);if(backgroundJob!==job||batch.current!==job.page||!state.layers.includes(job.layer)||job.layer.src!==job.source||job.layer.locked){if(backgroundJob===job)$('backgroundStatus').textContent='The original layer changed. Cancel and try again.';return}remember();job.layer.originalSrc=job.layer.originalSrc||job.source;job.layer.src=job.result;job.layer.image=image;backgroundDialog.close();render();notify('Background removed. Undo or restore the original at any time.')}catch(_){if(backgroundJob===job){$('backgroundStatus').textContent='Could not apply the result. Try again.';$('backgroundApply').disabled=false}}};
   const batchDialog=$('backgroundBatchDialog'),batchList=$('bgBatchList'),batchStatus=$('bgBatchStatus'),batchProgress=$('bgBatchProgress');
   let backgroundBatch=null;
@@ -162,7 +162,7 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
       info.append(name,status);row.append(checkbox,thumbnail,info);batchList.append(row);
       entries.push({page,layer,source:layer.src,checkbox,thumbnail,status,result:null});
     }
-    backgroundBatch={entries,workers:new Set(),running:false,cancelled:false};
+    backgroundBatch={entries,workers:new Set(),running:false,cancelled:false,model:backgroundModel};
     $('bgBatchConcurrency').value='2';
     $('bgBatchStart').disabled=!entries.some(entry=>!entry.checkbox.disabled);$('bgBatchApply').disabled=true;
     batchProgress.value=0;batchProgress.max=1;batchStatus.textContent=entries.length?'Choose images, then press Start.':'No image layers found.';
@@ -196,7 +196,7 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
           }catch(error){reject(error)}
         }
       };
-      worker.postMessage({type:'remove',src:entry.source});
+      worker.postMessage({type:'remove',src:entry.source,model:job.model});
     }).finally(()=>{worker.cancelPending=null});
   }
   $('bgBatchStart').onclick=async()=>{
@@ -214,7 +214,7 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
     let cursor=0,done=0,success=0;
     async function runner(){
       let worker;
-      try{worker=new Worker('abk-background-worker.js?v=1',{type:'module'});job.workers.add(worker)}
+      try{worker=new Worker('abk-background-worker.js?v=3',{type:'module'});job.workers.add(worker)}
       catch(error){while(!job.cancelled&&cursor<selectedEntries.length){const entry=selectedEntries[cursor++];entry.status.textContent='Could not start AI worker.';batchProgress.value=++done}return}
       while(!job.cancelled&&cursor<selectedEntries.length){
         const entry=selectedEntries[cursor++];entry.status.textContent='Processing…';
@@ -222,7 +222,7 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
         catch(error){
           if(job.cancelled)break;entry.status.textContent='Failed: '+error.message;
           worker.terminate();job.workers.delete(worker);
-          try{worker=new Worker('abk-background-worker.js?v=1',{type:'module'});job.workers.add(worker)}
+          try{worker=new Worker('abk-background-worker.js?v=3',{type:'module'});job.workers.add(worker)}
           catch(_){batchProgress.value=++done;while(cursor<selectedEntries.length){const pending=selectedEntries[cursor++];pending.status.textContent='Could not restart AI worker.';batchProgress.value=++done}break}
         }
         batchProgress.value=++done;batchStatus.textContent=done+' / '+selectedEntries.length+' processed · '+success+' ready';
@@ -250,11 +250,57 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
     job.running=false;batch.busy=false;batchDialog.close();render();
     notify('Background removed from '+applied+' image(s).'+(skipped?' Skipped '+skipped+'.':''));
   };
+  let closeBackgroundScope=null;
   $('removeBg').onclick=()=>{
-    if(batch.busy)return;document.querySelector('.bg-scope-popover')?.remove();
-    const panel=document.createElement('div');panel.className='bg-scope-popover';panel.setAttribute('role','group');panel.setAttribute('aria-label','Remove background scope');
-    panel.append(button('Selected layer','Remove background from the selected layer',()=>{panel.remove();startSingleBackground()}),button('All pages','Choose image layers across all pages',()=>{panel.remove();openBackgroundBatch()}),button('Cancel','Close',()=>panel.remove()));
+    if(batch.busy)return;closeBackgroundScope?.();
+    const panel=document.createElement('div');panel.className='bg-scope-popover';panel.setAttribute('role','group');panel.setAttribute('aria-label','Remove background scope and model');
+    const label=document.createElement('label');label.textContent='AI model';const select=document.createElement('select');select.setAttribute('aria-label','AI model');
+    for(const [value,text] of [['ormbg','ORMBG · ~44 MB (default)'],['isnet','IS-Net General · ~179 MB'],['u2net','U²-Net · ~176 MB'],['u2netp','U²-NetP · ~4.6 MB']]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option)}
+    select.value=backgroundModel;label.append(select);
+    const modelRow=document.createElement('div');modelRow.className='model-download-row';
+    const status=document.createElement('p');status.className='model-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    let controller=null,prepareWorker=null,rejectPrepare=null,checkVersion=0;
+    const single=button('Selected layer','Remove background from the selected layer',()=>useModel(false));
+    const all=button('All pages','Choose image layers across all pages',()=>useModel(true));
+    const download=button('Download model','Download and check this model',downloadModel);
+    function closePanel(){controller?.abort();prepareWorker?.terminate();rejectPrepare?.(new Error('Cancelled'));panel.remove();if(closeBackgroundScope===closePanel)closeBackgroundScope=null}
+    closeBackgroundScope=closePanel;
+    const cancel=button('Cancel','Close',closePanel);
+    modelRow.append(label,download);panel.append(modelRow,status,single,all,cancel);
+    async function refresh(){
+      const version=++checkVersion,id=select.value;single.disabled=all.disabled=download.disabled=true;download.hidden=true;status.textContent='Checking downloaded model…';
+      try{const ready=await AbkBackgroundModels.isReady(id);if(version!==checkVersion||!panel.isConnected)return;single.disabled=all.disabled=!ready;download.disabled=ready;download.hidden=ready;status.textContent=ready?'Ready to use.':'Not downloaded. Download this model to use it.'}
+      catch(error){if(version!==checkVersion||!panel.isConnected)return;status.textContent=error.message;download.hidden=false;download.disabled=true}
+    }
+    async function downloadModel(){
+      const id=select.value;controller=new AbortController();const operation=controller;select.disabled=true;single.disabled=all.disabled=download.disabled=true;
+      try{
+        await AbkBackgroundModels.download(id,{signal:operation.signal,onStatus:text=>{status.textContent=text}});
+        if(operation.signal.aborted||!panel.isConnected)throw new DOMException('Cancelled','AbortError');
+        status.textContent='Download complete. Checking the model…';
+        await new Promise((resolve,reject)=>{
+          rejectPrepare=reject;prepareWorker=new Worker('abk-background-worker.js?v=3',{type:'module'});
+          prepareWorker.onmessage=event=>{const message=event.data||{};if(message.type==='prepared')resolve();else if(message.type==='error')reject(new Error(message.message));else if(message.type==='status')status.textContent=message.message};
+          prepareWorker.onerror=()=>reject(new Error('Could not initialize the model in this browser.'));
+          prepareWorker.postMessage({type:'prepare',model:id});
+        });
+        prepareWorker.terminate();prepareWorker=null;rejectPrepare=null;
+        if(operation.signal.aborted||!panel.isConnected)throw new DOMException('Cancelled','AbortError');
+        await AbkBackgroundModels.markReady(id);
+        if(panel.isConnected){select.disabled=false;controller=null;await refresh()}
+      }catch(error){
+        prepareWorker?.terminate();prepareWorker=null;rejectPrepare=null;controller=null;
+        if(panel.isConnected){select.disabled=false;download.hidden=false;download.disabled=false;status.textContent=error.name==='AbortError'?'Download cancelled.':'Download or model check failed: '+error.message}
+      }
+    }
+    async function useModel(batchMode){
+      const id=select.value;single.disabled=all.disabled=true;
+      try{if(!await AbkBackgroundModels.isReady(id)){await refresh();return}backgroundModel=id;closePanel();if(batchMode)openBackgroundBatch();else startSingleBackground()}
+      catch(error){if(panel.isConnected)status.textContent=error.message}
+    }
+    select.onchange=()=>{backgroundModel=select.value;refresh()};
     document.body.append(panel);const rect=$('removeBg').getBoundingClientRect();panel.style.left=Math.max(8,Math.min(rect.right+8,window.innerWidth-panel.offsetWidth-8))+'px';panel.style.top=Math.max(8,rect.top+window.scrollY)+'px';
+    refresh();
   };
   const editorClipboard={layer:null,token:''};
   function isEditing(target){return !!(target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') || target?.isContentEditable)}
