@@ -5,6 +5,39 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.join(__dirname,'../tools/abk-image');
 
+test('Quick Edit All processes mixed pages without switching pages and supports per-page Undo',async()=>{
+  const {byId,nodes,saveProject,openProject}=editor();
+  const img=(id,extra={})=>({id,type:'image',src:'data:image/png;base64,AAAA',x:200,y:250,w:100,h:100,angle:0,visible:true,opacity:1,...extra});
+  const pages=[
+    {name:'Single',selected:null,layers:[img('single')]},
+    {name:'Pair',selected:null,layers:[img('back'),img('front')]},
+    {name:'Locked',selected:null,layers:[img('locked',{locked:true})]},
+    {name:'Empty',selected:null,layers:[]},
+    {name:'Too many',selected:null,layers:[img('a'),img('b'),img('c')]}
+  ];
+  await openProject({version:2,activePage:2,pages});
+  const controls=nodes.find(n=>n.className==='layer-editor');
+  controls.querySelector('[data-quick-type]').value='kit';
+  controls.querySelector('[data-quick-all]').click();
+  const saved=await saveProject();
+  assert.equal(saved.activePage,2);
+  assert.deepEqual(saved.pages.slice(2),pages.slice(2));
+  assert.deepEqual(saved.pages[0].layers.map(l=>[l.x,l.y]),[[500,500]]);
+  assert.deepEqual(saved.pages[1].layers.map(l=>l.id),['front','back']);
+  assert.ok(saved.pages[1].layers[0].y<saved.pages[1].layers[1].y);
+  assert.match(byId('toast').textContent,/2 updated, 3 skipped/);
+  const strip=nodes.find(n=>n.className==='batch-items');
+  strip.children[1].children[0].click();
+  controls.querySelector('[data-quick]').click();
+  assert.deepEqual((await saveProject()).pages[1].layers.map(l=>l.id),['back','front']);
+  controls.querySelector('[data-quick-all]').click();
+  assert.deepEqual((await saveProject()).pages[1].layers.map(l=>l.id),['back','front']);
+  await byId('undo').click();
+  assert.deepEqual((await saveProject()).pages[1].layers.map(l=>l.id),['back','front']);
+  strip.children[0].children[0].click();await byId('undo').click();await byId('undo').click();
+  assert.deepEqual((await saveProject()).pages[0].layers,pages[0].layers);
+});
+
 test('Blur commits a round click and rectangular drags, including Shift square and Undo',async()=>{
   const {byId,nodes,save,openProject}=editor();
   const image={id:'blur-target',type:'image',src:'data:image/png;base64,AAAA',x:500,y:500,w:400,h:200,angle:0,visible:true,opacity:1};

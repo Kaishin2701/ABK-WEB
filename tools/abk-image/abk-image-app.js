@@ -282,21 +282,52 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
   document.addEventListener('pointerdown',event=>{if(!pageMenu.hidden&&!pageMenu.contains(event.target))closePageMenu()});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!pageMenu.hidden){event.preventDefault();event.stopImmediatePropagation();closePageMenu()}},true);
   function renderBatch(){batchItems.replaceChildren();for(const [index,page] of batch.pages.entries()){const display=pageDisplayName(page);const wrap=document.createElement('div');wrap.className='page-card';const b=button('',`Open page ${display}`,()=>switchPage(page));b.className='batch-item'+(page===batch.current?' active':'');b.title=display;const thumb=document.createElement('canvas');thumb.width=150;thumb.height=100;thumb.className='page-thumb';const thumbContext=thumb.getContext('2d');thumbContext.fillStyle='#fff';thumbContext.fillRect(0,0,150,100);thumbContext.save();thumbContext.translate(25,0);thumbContext.scale(.1,.1);draw(thumbContext,false,page.layers);thumbContext.restore();const label=document.createElement('span');label.className='page-name';label.textContent=`${index+1} - ${display}`;b.append(thumb,label);b.addEventListener('contextmenu',event=>{event.preventDefault();openPageMenu(page,event.clientX,event.clientY)});const more=button('⋯',`Options for ${display}`,event=>{});more.className='page-menu-trigger';more.setAttribute('aria-label',`Options for ${display}`);more.onclick=event=>{event.stopPropagation();const rect=more.getBoundingClientRect();openPageMenu(page,rect.left,rect.bottom)};wrap.append(b,more);batchItems.append(wrap)}const add=button('+','Add blank page',()=>{if(batch.busy)return;storePage();const page={name:`Page ${batch.pages.length+1}`,layers:[],selected:null,undo:[],redo:[]};batch.pages.push(page);switchPage(page)});add.className='page-add';add.setAttribute('aria-label','Add blank page');batchItems.append(add);title.textContent=`Pages · ${batch.pages.length}`}
   batch.current={name:'Design',layers:state.layers,selected:null,undo:state.undo,redo:state.redo};batch.pages.push(batch.current);renderBatch();
-  const layerEditor=document.createElement('section');layerEditor.className='layer-editor';layerEditor.setAttribute('aria-label','Layer Editor');layerEditor.innerHTML='<h2>Layer Editor</h2><label>Quick Edit type<select data-quick-type><option value="shirt">Shirt</option><option value="kit">Kit</option></select></label><button type="button" data-quick>Quick Edit</button><label>Content padding (px)<input type="number" min="0" max="200" step="1" value="10" data-padding></label><button type="button" data-fit>Fit to content</button>';document.querySelector('aside.right').prepend(layerEditor);
+  const layerEditor=document.createElement('section');layerEditor.className='layer-editor';layerEditor.setAttribute('aria-label','Layer Editor');layerEditor.innerHTML='<h2>Layer Editor</h2><label>Quick Edit type<select data-quick-type><option value="shirt">Shirt</option><option value="kit">Kit</option></select></label><button type="button" data-quick>Quick Edit</button><button type="button" data-quick-all>Quick Edit All</button><label>Content padding (px)<input type="number" min="0" max="200" step="1" value="10" data-padding></label><button type="button" data-fit>Fit to content</button>';document.querySelector('aside.right').prepend(layerEditor);
   const quickStates=new WeakMap();
   function visibleContentCrop(l,padding=0){
     const crop=AbkLayerEditor.cropOf(l),source=l.image,max=1200,scale=Math.min(1,max/Math.max(source.width*crop.w,source.height*crop.h)),w=Math.max(1,Math.ceil(source.width*crop.w*scale)),h=Math.max(1,Math.ceil(source.height*crop.h*scale)),sample=document.createElement('canvas');sample.width=w;sample.height=h;const sc=sample.getContext('2d',{willReadFrequently:true});sc.drawImage(source,crop.x*source.width,crop.y*source.height,crop.w*source.width,crop.h*source.height,0,0,w,h);const b=AbkLayerEditor.alphaBounds(sc.getImageData(0,0,w,h).data,w,h);if(!b)return null;const px=padding*crop.w/l.w,py=padding*crop.h/l.h,left=Math.max(0,crop.x+b.x*crop.w-px),top=Math.max(0,crop.y+b.y*crop.h-py),right=Math.min(1,crop.x+(b.x+b.w)*crop.w+px),bottom=Math.min(1,crop.y+(b.y+b.h)*crop.h+py);return{x:left,y:top,w:right-left,h:bottom-top};
   }
-  layerEditor.querySelector('[data-quick]').onclick=()=>{
+  function applyQuickEdit(page,mode,swap){
+    const layers=page.layers,items=[...layers].reverse().filter(l=>l.type==='image');
+    if(items.length<1||items.length>2)return {error:'Quick Edit requires one or two image layers on this page.'};
+    if(items.some(l=>!l.visible||l.locked||!l.image||l.groupId))return {error:'Image layers must be visible, unlocked and ungrouped.'};
+    let crops;
+    try{crops=items.map(l=>visibleContentCrop(l))}catch(error){return {error:'Could not inspect the images: '+error.message}}
+    if(crops.some(c=>!c))return {error:'Each image needs visible content.'};
+    if(page===batch.current)remember();
+    else{page.undo.push(JSON.stringify(serialiseLayers(layers)));if(page.undo.length>25)page.undo.shift();page.redo=[]}
+    items.forEach((l,i)=>AbkLayerEditor.applyCrop(l,crops[i]));
+    let selectedId=items[0].id;
+    if(items.length===1)AbkLayerEditor.quickSingleLayout(items[0]);
+    else{
+      const ids=JSON.stringify(items.map(l=>l.id).sort()),previous=quickStates.get(page);
+      const previousFront=previous?.ids===ids&&previous.mode===mode?items.find(l=>l.id===previous.front):null;
+      const front=previousFront?(swap?items.find(l=>l!==previousFront):previousFront):items[0],back=items.find(l=>l!==front);
+      if(mode==='kit')AbkLayerEditor.quickKitLayout(front,back);else AbkLayerEditor.quickLayout(front,back);
+      const top=mode==='kit'?back:front,bottom=mode==='kit'?front:back;
+      layers.splice(layers.indexOf(top),1);layers.splice(layers.indexOf(bottom)+1,0,top);
+      selectedId=top.id;quickStates.set(page,{ids,mode,front:front.id});
+    }
+    if(page===batch.current)state.selected=selectedId;else page.selected=selectedId;
+    return {count:items.length};
+  }
+  function runQuickEdit(all){
     if(batch.busy||!blurPanel.hidden){notify('Finish the current operation first.');return}
-    const items=[...state.layers].reverse().filter(l=>l.type==='image');if(items.length<1||items.length>2){notify('Quick Edit requires one or two image layers on this page.');return}if(items.some(l=>!l.visible||l.locked||!l.image||l.groupId)){notify('Image layers must be visible, unlocked and ungrouped.');return}
-    let crops;try{crops=items.map(l=>visibleContentCrop(l));if(crops.some(c=>!c)){notify('Each image needs visible content.');return}}catch(error){notify('Could not inspect the images: '+error.message);return}
-    if(items.length===1){const [layer]=items;remember();AbkLayerEditor.applyCrop(layer,crops[0]);AbkLayerEditor.quickSingleLayout(layer);state.selected=layer.id;render();notify('Image centred.');return}
-    const mode=layerEditor.querySelector('[data-quick-type]').value;let choice=quickStates.get(batch.current);const ids=items.map(l=>l.id).sort().join('|');if(!choice||choice.ids!==ids||choice.mode!==mode)choice={ids,mode,front:items[0].id};else choice.front=items.find(l=>l.id!==choice.front).id;
-    const front=items.find(l=>l.id===choice.front),back=items.find(l=>l!==front);remember();items.forEach((l,i)=>AbkLayerEditor.applyCrop(l,crops[i]));
-    if(mode==='kit')AbkLayerEditor.quickKitLayout(front,back);else AbkLayerEditor.quickLayout(front,back);
-    const top=mode==='kit'?back:front,bottom=mode==='kit'?front:back,topIndex=state.layers.indexOf(top);state.layers.splice(topIndex,1);state.layers.splice(state.layers.indexOf(bottom)+1,0,top);state.selected=top.id;quickStates.set(batch.current,choice);render();notify(mode==='kit'?'Kit layout applied. Click again to swap shirt and shorts.':'Quick Edit applied. Click again to swap front and back.');
-  };
+    storePage();
+    const mode=layerEditor.querySelector('[data-quick-type]').value;
+    if(all){
+      let applied=0;
+      for(const page of batch.pages)if(!applyQuickEdit(page,mode,false).error)applied++;
+      if(applied)render();
+      notify(`Quick Edit: ${applied} updated, ${batch.pages.length-applied} skipped.`);return;
+    }
+    const result=applyQuickEdit(batch.current,mode,true);
+    if(result.error){notify(result.error);return}
+    render();
+    notify(result.count===1?'Image centred.':mode==='kit'?'Kit layout applied. Click again to swap shirt and shorts.':'Quick Edit applied. Click again to swap front and back.');
+  }
+  layerEditor.querySelector('[data-quick]').onclick=()=>runQuickEdit(false);
+  layerEditor.querySelector('[data-quick-all]').onclick=()=>runQuickEdit(true);
   layerEditor.querySelector('[data-fit]').onclick=()=>{
     const l=selected();if(batch.busy||!blurPanel.hidden){notify('Finish the current operation first.');return}if(!l?.image||l.type!=='image'||l.locked||!l.visible){notify('Select a visible, unlocked image layer first.');return}
     const paddingField=layerEditor.querySelector('[data-padding]');if(!paddingField.reportValidity())return;const padding=Number(paddingField.value);if(!Number.isFinite(padding)||padding<0)return;
