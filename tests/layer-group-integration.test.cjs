@@ -5,34 +5,88 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.join(__dirname,'../tools/abk-image');
 
+test('Blur commits a round click and rectangular drags, including Shift square and Undo',async()=>{
+  const {byId,nodes,save,openProject}=editor();
+  const image={id:'blur-target',type:'image',src:'data:image/png;base64,AAAA',x:500,y:500,w:400,h:200,angle:0,visible:true,opacity:1};
+  await openProject({version:1,layers:[image]});
+  nodes.find(n=>n.className==='image-effects-toolbar').children[0].click();
+  const panel=nodes.find(n=>n.className==='blur-panel'),canvas=byId('stage').children[0];
+  const at=(type,clientX,clientY,extra={})=>canvas.emit(type,{clientX,clientY,...extra});
+  at('pointerdown',500,500);at('pointerup',500,500);
+  const round=(await save()).layers[0].blur.strokes[0];
+  assert.deepEqual(round.points,[{x:.5,y:.5}]);
+  panel.querySelector('[data-brush="region"]').click();
+  at('pointerdown',420,470);at('pointermove',550,510);at('pointerup',550,510);
+  const region=(await save()).layers[0].blur.strokes[1];
+  assert.equal(region.shape,'rectangle');assert.equal(region.strength,100);
+  assert.deepEqual(region.points,[{x:.3,y:.35},{x:.625,y:.55}]);
+  at('pointerdown',500,500);at('pointerup',500,500);
+  assert.equal((await save()).layers[0].blur.strokes.length,2);
+  at('pointerdown',500,500);at('pointerup',580,540,{shiftKey:true});
+  const square=(await save()).layers[0].blur.strokes[2].points;
+  assert.ok(Math.abs((square[1].x-square[0].x)*400-(square[1].y-square[0].y)*200)<1e-8);
+  panel.querySelector('[data-save-blur]').click();await byId('undo').click();
+  assert.equal((await save()).layers[0].blur.strokes.length,2);
+});
+
+test('Pages converts vertical wheel motion to horizontal scrolling only when it can scroll',()=>{
+  const {nodes}=editor(),panel=nodes.find(n=>n.className==='batch-panel'),strip=nodes.find(n=>n.className==='batch-items');
+  Object.assign(strip,{scrollWidth:1000,clientWidth:400,scrollLeft:0});
+  function wheel(deltaY,extra={}){let handled=false;panel.emit('wheel',{deltaY,deltaX:0,cancelable:true,preventDefault(){handled=true},...extra});return handled}
+  assert.equal(wheel(120),true);assert.equal(strip.scrollLeft,120);
+  assert.equal(wheel(-40),true);assert.equal(strip.scrollLeft,80);
+  assert.equal(wheel(80,{ctrlKey:true}),false);
+  assert.equal(wheel(10,{deltaX:55}),false);
+  strip.scrollLeft=600;assert.equal(wheel(120),false);
+  Object.assign(strip,{scrollWidth:400,scrollLeft:0});assert.equal(wheel(120),false);
+});
+
+test('Quick Edit centres a single image in Kit mode after trimming transparent margins',async()=>{
+  const {byId,nodes,save}=editor();
+  const image={id:'shirt',type:'image',src:'data:image/png;base64,AAAA',x:200,y:250,w:100,h:100,angle:25,visible:true,opacity:1};
+  const text={id:'caption',type:'text',x:700,y:900,w:110,h:35,angle:0,visible:true,opacity:1};
+  const project=nodes.find(n=>n.accept==='.json,application/json');
+  project.files=[{text:async()=>JSON.stringify({version:1,layers:[image,text]})}];await project.onchange();
+  const controls=nodes.find(n=>n.className==='layer-editor');
+  controls.querySelector('[data-quick-type]').value='kit';controls.querySelector('[data-quick]').click();
+  const [result,caption]=(await save()).layers;
+  assert.deepEqual([result.x,result.y,result.angle],[500,500,0]);assert.ok(Math.abs(result.w-840)<1e-8);assert.ok(Math.abs(result.h-630)<1e-8);
+  assert.equal(result.crop.x,.1);assert.equal(result.crop.y,.2);assert.deepEqual(caption,text);
+  await byId('undo').click();assert.deepEqual((await save()).layers,[image,text]);
+});
+
 function editor(){
-  const downloads=[];
+  const downloads=[],filenames=[];
   class Node {
     constructor(tag='div'){this.tag=tag;this.children=[];this.style={setProperty(){}};this.classList={add(){},remove(){},toggle(){}};this.listeners={};this.queries=new Map();this.dataset={};this.hidden=false;this.value=''}
     setAttribute(){}
     append(...items){this.children.push(...items)}
     prepend(...items){this.children.unshift(...items)}
     replaceChildren(...items){this.children=items}
-    before(){} after(){} remove(){} insertBefore(){} focus(){} setPointerCapture(){}
+    before(){} after(){} remove(){} insertBefore(){} focus(){} select(){} setPointerCapture(){} setCustomValidity(){}
+    showModal(){this.open=true} close(){this.open=false}
     querySelector(selector){if(selector==='dialog[open]')return null;if(!this.queries.has(selector))this.queries.set(selector,new Node());return this.queries.get(selector)}
     querySelectorAll(selector){return this.children.filter(node=>selector.split(',').includes('.'+node.className))}
     addEventListener(type,fn,capture){(this.listeners[type]??=[]).push({fn,capture:!!capture})}
     removeEventListener(){}
     getBoundingClientRect(){return {left:0,top:0,right:1000,bottom:1000,width:1000,height:1000}}
     reportValidity(){return true}
-    getContext(){return new Proxy({},{get:(obj,key)=>obj[key]??(()=>{})})}
+    getContext(){return new Proxy({getImageData(_x,_y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let y=20;y<80;y++)for(let x=10;x<90;x++)data[(y*w+x)*4+3]=255;return {data}}},{get:(obj,key)=>obj[key]??(()=>{})})}
     toBlob(cb){cb(new Blob(['image'],{type:'image/webp'}))}
     emit(type,args={}){let stop=false;const event={button:0,pointerId:1,target:this,preventDefault(){},stopPropagation(){},stopImmediatePropagation(){stop=true},...args};for(const {fn} of [...(this.listeners[type]??[])].sort((a,b)=>b.capture-a.capture)){if(stop)break;fn(event)}if(!stop)return this['on'+type]?.(event)}
-    click(){return this.emit('click')}
+    click(){if(this.tag==='a'&&this.download)filenames.push(this.download);return this.emit('click')}
   }
   const document=new Node(),nodes=[];
   document.body=new Node();document.getElementById=id=>document.querySelector('#'+id);
   document.createElement=tag=>{const el=new Node(tag);nodes.push(el);return el};
   const sandbox={document,innerWidth:1200,innerHeight:1000,window:{innerWidth:1200,innerHeight:1000,scrollY:0},setTimeout(){},clearTimeout(){},Blob,URL:{createObjectURL(blob){downloads.push(blob);return 'blob:test'}},AbkLayerGroup:require(path.join(root,'layer-group.js')),AbkLayerEditor:require(path.join(root,'layer-editor.js')),AbkImageExportNames:require(path.join(root,'export-names.js'))};
+  sandbox.Image=class{width=100;height=100;set src(_value){this.onload()}};
   vm.runInNewContext(fs.readFileSync(path.join(root,'abk-image-app.js'),'utf8'),sandbox);
   const byId=id=>document.getElementById(id), key=(key,mod={})=>document.emit('keydown',{key,...mod}),rows=()=>byId('layers').children;
-  const save=async()=>{byId('save').click();return JSON.parse(await downloads.at(-1).text())};
-  return {byId,key,rows,save,nodes,downloads};
+  const saveProject=async(name)=>{byId('save').click();const dialog=nodes.find(n=>n.className==='modal save-project-dialog');if(name!==undefined)dialog.querySelector('input').value=name;dialog.querySelector('form').onsubmit({preventDefault(){}});return JSON.parse(await downloads.at(-1).text())};
+  const save=async()=>{const data=await saveProject();return data.pages[data.activePage]};
+  const openProject=async data=>{const input=nodes.find(n=>n.accept==='.json,application/json');input.files=[{text:async()=>JSON.stringify(data)}];await input.onchange()};
+  return {byId,key,rows,save,saveProject,openProject,nodes,downloads,filenames};
 }
 
 test('editor connects selection, shortcuts, context menu, drag, undo, project reopen and WebP export',async()=>{
@@ -51,7 +105,7 @@ test('editor connects selection, shortcuts, context menu, drag, undo, project re
   rows()[0].emit('contextmenu',{clientX:10,clientY:10});menu.children.find(n=>n.textContent==='Group').click();
   key('g',{ctrlKey:true,shiftKey:true});assert.ok((await save()).layers.every(l=>!l.groupId));
   const project=nodes.find(n=>n.accept==='.json,application/json');
-  project.files=[{text:async()=>JSON.stringify(grouped)}];await project.onchange();
+  project.files=[{text:async()=>JSON.stringify({version:1,layers:grouped.layers})}];await project.onchange();
   assert.deepEqual((await save()).layers,grouped.layers);
   const exporting=byId('export').click(),form=nodes.findLast(n=>n.className==='export-size-popover');
   form.querySelector('input').value='200';form.querySelector('select').value='current';
@@ -78,6 +132,40 @@ test('group corner scales spacing, dimensions and font around the opposite corne
   await byId('undo').click();assert.deepEqual((await save()).layers,before.layers);
   await byId('redo').click();assert.deepEqual((await save()).layers,after.layers);
   const project=nodes.find(n=>n.accept==='.json,application/json');
-  project.files=[{text:async()=>JSON.stringify(after)}];await project.onchange();
+  project.files=[{text:async()=>JSON.stringify({version:1,layers:after.layers})}];await project.onchange();
   assert.deepEqual((await save()).layers,after.layers);
+});
+
+test('save and reopen preserve all pages, active page, groups and output names',async()=>{
+  const ui=editor();
+  const layer={type:'image',src:'data:image/png;base64,AAAA',angle:0,x:500,y:500,w:200,h:300,visible:true,opacity:1};
+  const pages=[
+    {name:'Home shirt',renameTemplate:'KFK {default}',selected:'front',layers:[{...layer,id:'front',groupId:'g',crop:{x:.1,y:0,w:.9,h:1}},{...layer,id:'back',groupId:'g'}]},
+    {name:'Away shirt',selected:'away',layers:[{...layer,id:'away'}]},
+    {name:'Empty page',selected:null,layers:[]}
+  ];
+  await ui.openProject({version:2,activePage:1,renameTemplate:'RFS {default}',pages});
+  const saved=await ui.saveProject();
+  assert.deepEqual(saved,{version:2,width:1000,height:1000,projectName:'abk-image-project',activePage:1,renameTemplate:'RFS {default}',pages});
+  const reopened=editor();await reopened.openProject(saved);
+  assert.deepEqual(await reopened.saveProject(),saved);
+  const strip=reopened.nodes.find(n=>n.className==='batch-items');
+  assert.equal(strip.children.length,4);
+  strip.children[0].children[0].click();
+  assert.deepEqual((await reopened.save()).layers,pages[0].layers);
+  reopened.byId('addText').click();
+  const edited=await reopened.saveProject();assert.equal(edited.pages[0].layers.length,3);assert.deepEqual(edited.pages[1],pages[1]);
+  await reopened.openProject({...saved,pages:[pages[0],{name:'Bad',layers:[{...layer,id:'bad',src:'https://example.invalid/image.png'}]}]});
+  assert.deepEqual(await reopened.saveProject(),edited);
+});
+
+test('Save Project uses a safe custom filename and remembers it when reopened',async()=>{
+  const ui=editor(),saved=await ui.saveProject('  Bộ áo: sân nhà.json  ');
+  assert.equal(ui.filenames.at(-1),'Bộ áo_ sân nhà.json');assert.equal(saved.projectName,'Bộ áo_ sân nhà');
+  const reopened=editor();await reopened.openProject(saved);
+  assert.equal((await reopened.saveProject()).projectName,saved.projectName);
+  assert.equal(reopened.filenames.at(-1),ui.filenames.at(-1));
+  reopened.byId('save').click();
+  reopened.nodes.find(n=>n.className==='modal save-project-dialog').querySelector('[data-project-cancel]').click();
+  assert.equal(reopened.filenames.length,1);
 });

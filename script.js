@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.3.0',
+        version: '9.3.1',
         label: 'Current release',
+        title: 'Multi-page project saving and improved editing',
+        description: 'Save Project now preserves every page and lets you name the project file. Reopening restores page order, layers, groups, and the active page while still supporting older single-page files. Quick Edit centres a single image, the mouse wheel scrolls the Pages strip horizontally, and Blur adds click-to-stamp round brush marks and a draggable rectangle with Shift for a square.'
+    },
+    {
+        version: '9.3.0',
+        label: 'Previous release',
         title: 'Layer Editor and layer grouping',
         description: 'ABK Image adds Quick Edit layouts for shirt front/back pairs and shirt-and-shorts kits, Fit to content with adjustable padding, and non-destructive edge cropping. Select multiple layers with Shift + click, group or ungroup them with keyboard shortcuts or the context menu, and move them together. U²-Net is now the default background removal model.'
     },
