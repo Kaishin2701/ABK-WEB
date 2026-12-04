@@ -1,0 +1,12 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {cropOf,applyCrop,dragCrop,alphaBounds,quickLayout,quickKitLayout}=require('../tools/abk-image/layer-editor.js');
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+test('alpha bounds ignore faint pixels and include visible extrema',()=>{const pixels=new Uint8ClampedArray(4*4*4);pixels[(0*4+0)*4+3]=10;pixels[(1*4+1)*4+3]=255;pixels[(2*4+3)*4+3]=20;assert.deepEqual(alphaBounds(pixels,4,4),{x:.25,y:.25,w:.75,h:.5})});
+test('empty alpha has no bounds',()=>assert.equal(alphaBounds(new Uint8ClampedArray(16),2,2),null));
+test('crop preserves the original image position and can restore it',()=>{const l={x:500,y:500,w:400,h:200,angle:0};applyCrop(l,{x:.25,y:.1,w:.5,h:.8});near(l.x,500);near(l.y,500);near(l.w,200);near(l.h,160);applyCrop(l,{x:0,y:0,w:1,h:1});near(l.x,500);near(l.y,500);near(l.w,400);near(l.h,200)});
+test('crop respects rotation',()=>{const l={x:500,y:500,w:400,h:200,angle:90};applyCrop(l,{x:.5,y:0,w:.5,h:1});near(l.x,500);near(l.y,600);near(l.w,200);near(l.h,200)});
+test('edge drag crops and expands within original bounds',()=>{const start={x:0,y:0,w:200,h:100,angle:0,crop:{x:.25,y:0,w:.5,h:1},image:{width:400,height:100}};const n=dragCrop(start,-1,0,-100,0);near(n.x,0);near(n.w,.75);assert.deepEqual(cropOf({}),{x:0,y:0,w:1,h:1})});
+test('quick layout gives both images equal height and preserves their proportions',()=>{const front={w:400,h:500,angle:20},back={w:250,h:500,angle:-5};quickLayout(front,back);near(front.h,back.h);near(front.w/front.h,.8);near(back.w/back.h,.5);assert.equal(front.x,350);assert.equal(back.x,670);assert.equal(front.angle,0)});
+test('fitting different transparent margins before layout equalises visible height',()=>{const a={x:500,y:500,w:900,h:900,angle:0},b={x:500,y:500,w:900,h:900,angle:0};applyCrop(a,{x:.2,y:.15,w:.6,h:.7});applyCrop(b,{x:.35,y:.3,w:.3,h:.4});quickLayout(a,b);near(a.h,b.h);near(a.w,500);assert.ok(a.h<=630&&b.w<=500)});
+test('kit layout places shirt above left and shorts in front at bottom right without distortion',()=>{const shirt={w:400,h:500,angle:5},shorts={w:350,h:400,angle:12};quickKitLayout(shirt,shorts);near(shirt.w/shirt.h,.8);near(shorts.w/shorts.h,.875);assert.ok(shirt.x<shorts.x&&shirt.y<shorts.y);assert.ok(shirt.w<=500&&shirt.h<=570&&shorts.w<=340&&shorts.h<=400);assert.equal(shorts.angle,0)});

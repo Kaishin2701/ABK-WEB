@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.2.0',
+        version: '9.3.0',
         label: 'Current release',
+        title: 'Layer Editor and layer grouping',
+        description: 'ABK Image adds Quick Edit layouts for shirt front/back pairs and shirt-and-shorts kits, Fit to content with adjustable padding, and non-destructive edge cropping. Select multiple layers with Shift + click, group or ungroup them with keyboard shortcuts or the context menu, and move them together. U²-Net is now the default background removal model.'
+    },
+    {
+        version: '9.2.0',
+        label: 'Previous release',
         title: 'A more flexible ABK Image editor',
         description: 'ABK Image now includes alignment guides, improved layer handles and rotation, Ctrl + scroll canvas zoom, and hold-and-scroll image resizing. Image effects are available in the contextual toolbar, with one-click background removal using the selected downloaded model. Blur supports adjustable brush strokes and a temporary green preview, while the desktop workspace adapts to the screen.'
     },
