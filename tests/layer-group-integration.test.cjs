@@ -15,7 +15,7 @@ function editor(){
     replaceChildren(...items){this.children=items}
     before(){} after(){} remove(){} insertBefore(){} focus(){} setPointerCapture(){}
     querySelector(selector){if(selector==='dialog[open]')return null;if(!this.queries.has(selector))this.queries.set(selector,new Node());return this.queries.get(selector)}
-    querySelectorAll(){return []}
+    querySelectorAll(selector){return this.children.filter(node=>selector.split(',').includes('.'+node.className))}
     addEventListener(type,fn,capture){(this.listeners[type]??=[]).push({fn,capture:!!capture})}
     removeEventListener(){}
     getBoundingClientRect(){return {left:0,top:0,right:1000,bottom:1000,width:1000,height:1000}}
@@ -57,4 +57,27 @@ test('editor connects selection, shortcuts, context menu, drag, undo, project re
   form.querySelector('input').value='200';form.querySelector('select').value='current';
   form.onsubmit({preventDefault(){}});await exporting;
   assert.equal(downloads.at(-1).type,'image/webp');
+});
+
+test('group corner scales spacing, dimensions and font around the opposite corner; undo and redo restore both layers',async()=>{
+  const {byId,key,rows,save,nodes}=editor();
+  byId('addText').click();byId('addText').click();
+  key('ArrowRight',{shiftKey:true});
+  rows()[1].emit('click',{shiftKey:true});key('g',{ctrlKey:true});
+  const before=await save(),handles=nodes.filter(n=>n.className==='selection-handle');
+  assert.equal(handles.filter(h=>!h.hidden).length,4);
+  assert.equal(nodes.find(n=>n.className==='selection-rotate').hidden,true);
+  const handle=handles.find(h=>h.style.left==='100%'&&h.style.top==='100%');
+  handle.emit('pointerdown',{clientX:835,clientY:555});
+  handle.emit('pointermove',{clientX:1165,clientY:610});
+  handle.emit('pointermove',{clientX:1495,clientY:665});
+  handle.emit('pointerup');
+  const after=await save();
+  assert.deepEqual(after.layers.map(l=>[l.x,l.y,l.w,l.h,l.fontSize]),[[825,555,1300,220,116],[845,555,1300,220,116]]);
+  assert.deepEqual(after.layers.map(l=>[l.id,l.groupId]),before.layers.map(l=>[l.id,l.groupId]));
+  await byId('undo').click();assert.deepEqual((await save()).layers,before.layers);
+  await byId('redo').click();assert.deepEqual((await save()).layers,after.layers);
+  const project=nodes.find(n=>n.accept==='.json,application/json');
+  project.files=[{text:async()=>JSON.stringify(after)}];await project.onchange();
+  assert.deepEqual((await save()).layers,after.layers);
 });

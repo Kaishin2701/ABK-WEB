@@ -97,9 +97,10 @@
     const collective=members(),visibleMembers=collective.filter(l=>l.visible&&l.type!=='information'&&l.type!=='watermark');
     const showGroup=collective.length>1&&visibleMembers.length>0&&blurPanel.hidden;
     if(showGroup){
-      const boxes=visibleMembers.map(bounds),left=Math.min(...boxes.map(b=>b.left)),right=Math.max(...boxes.map(b=>b.right)),top=Math.min(...boxes.map(b=>b.top)),bottom=Math.max(...boxes.map(b=>b.bottom));
+      const {left,right,top,bottom}=collectiveBounds(visibleMembers);
       selectionBox.hidden=false;selectionBox.style.left=(left+right)/S*50+'%';selectionBox.style.top=(top+bottom)/S*50+'%';selectionBox.style.width=(right-left)/S*100+'%';selectionBox.style.height=(bottom-top)/S*100+'%';selectionBox.style.setProperty('--rotation','0deg');
-      selectionBox.querySelectorAll('.selection-handle,.selection-rotate').forEach(h=>h.hidden=true);
+      const resizable=collective.every(editable);
+      selectionBox.querySelectorAll('.selection-handle,.selection-rotate').forEach(h=>h.hidden=!resizable||h.dataset.corner!=='true');
     }
     selectionBox.hidden=!visible&&!showGroup;guides.x.hidden=activeGuides.x===null;guides.y.hidden=activeGuides.y===null;
     if(activeGuides.x!==null)guides.x.style.left=`${activeGuides.x/S*100}%`;
@@ -109,6 +110,27 @@
   }
   const originalRender=render;render=function(){originalRender();updateOverlay()};
   function bounds(l){const a=l.angle*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),w=c*l.w+s*l.h,h=s*l.w+c*l.h;return {left:l.x-w/2,right:l.x+w/2,top:l.y-h/2,bottom:l.y+h/2}}
+  function collectiveBounds(items){
+    const boxes=items.map(bounds);
+    return {left:Math.min(...boxes.map(b=>b.left)),right:Math.max(...boxes.map(b=>b.right)),top:Math.min(...boxes.map(b=>b.top)),bottom:Math.max(...boxes.map(b=>b.bottom))};
+  }
+  function startCollectiveResize(e,sx,sy,handle){
+    const items=members(),visible=items.filter(l=>l.visible);
+    if(!sx||!sy||items.length<2||!visible.length||!items.every(editable))return;
+    const {left,right,top,bottom}=collectiveBounds(visible),dx=sx*(right-left),dy=sy*(bottom-top);
+    if(!Number.isFinite(dx*dx+dy*dy)||dx*dx+dy*dy===0)return;
+    e.preventDefault();e.stopPropagation();
+    controlDrag={kind:'collective-resize',pointer:e.pointerId,page:batch.current,startPoint:point(e),dx,dy,
+      anchorX:sx>0?left:right,anchorY:sy>0?top:bottom,snapshots:items.map(layer=>({layer,x:layer.x,y:layer.y,w:layer.w,h:layer.h,fontSize:layer.fontSize})),scale:1,started:false};
+    handle.setPointerCapture(e.pointerId);
+  }
+  function updateCollectiveResize(d,p){
+    if(d.page!==batch.current||!d.snapshots.every(({layer})=>state.layers.includes(layer)&&editable(layer)))return;
+    const raw=1+((p.x-d.startPoint.x)*d.dx+(p.y-d.startPoint.y)*d.dy)/(d.dx*d.dx+d.dy*d.dy);
+    const scale=Math.max(.05,Math.min(5,raw));if(!Number.isFinite(scale)||scale===d.scale)return;
+    if(!d.started){remember();d.started=true}d.scale=scale;
+    AbkLayerGroup.resize(d.snapshots,d.anchorX,d.anchorY,scale);draw(ctx,false);updateOverlay();
+  }
   function snapLayer(l){
     const rect=canvas.getBoundingClientRect(),threshold=8*S/rect.width,b=bounds(l),xTargets=[0,500,S],yTargets=[0,500,S];
     for(const other of state.layers){if(other===l||!other.visible||['watermark','information'].includes(other.type))continue;const q=bounds(other);xTargets.push(q.left,other.x,q.right);yTargets.push(q.top,other.y,q.bottom)}
@@ -129,9 +151,9 @@
   },{passive:false});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,()=>{activeGuides={x:null,y:null};updateOverlay()});
   for(const [sx,sy] of [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]]){
-    const handle=document.createElement('div');handle.className='selection-handle';handle.style.left=`${(sx+1)*50}%`;handle.style.top=`${(sy+1)*50}%`;handle.style.cursor=sx===0?'ns-resize':sy===0?'ew-resize':sx===sy?'nwse-resize':'nesw-resize';selectionBox.append(handle);
-    handle.addEventListener('pointerdown',e=>{const l=selected();if(!l||l.locked||e.button!==0)return;e.preventDefault();e.stopPropagation();remember();const a=l.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);controlDrag={kind:l.type==='image'&&(!sx||!sy)?'crop':'resize',layer:l,pointer:e.pointerId,sx,sy,w:l.w,h:l.h,a,startPoint:point(e),start:{x:l.x,y:l.y,w:l.w,h:l.h,angle:l.angle,crop:AbkLayerEditor.cropOf(l),image:l.image},anchorX:l.x-sx*l.w/2*c+sy*l.h/2*s,anchorY:l.y-sx*l.w/2*s-sy*l.h/2*c};handle.setPointerCapture(e.pointerId)});
-    handle.addEventListener('pointermove',e=>{const d=controlDrag;if(!d||d.pointer!==e.pointerId)return;const p=point(e),c=Math.cos(d.a),s=Math.sin(d.a),l=d.layer;if(d.kind==='crop'){const dx=p.x-d.startPoint.x,dy=p.y-d.startPoint.y,next=AbkLayerEditor.dragCrop(d.start,d.sx,d.sy,dx*c+dy*s,-dx*s+dy*c);Object.assign(l,{x:d.start.x,y:d.start.y,w:d.start.w,h:d.start.h,crop:{...d.start.crop}});AbkLayerEditor.applyCrop(l,next)}else{const dx=p.x-d.anchorX,dy=p.y-d.anchorY,lx=dx*c+dy*s,ly=-dx*s+dy*c;if(d.sx&&d.sy){const scale=Math.max(.05,Math.min(5,Math.max(d.sx*lx/d.w,d.sy*ly/d.h)));l.w=d.w*scale;l.h=d.h*scale}else if(d.sx)l.w=Math.max(10,Math.min(5000,d.sx*lx));else l.h=Math.max(10,Math.min(5000,d.sy*ly));l.x=d.anchorX+(d.sx*l.w*c-d.sy*l.h*s)/2;l.y=d.anchorY+(d.sx*l.w*s+d.sy*l.h*c)/2}draw(ctx,false);updateOverlay()});
+    const handle=document.createElement('div');handle.className='selection-handle';handle.style.left=`${(sx+1)*50}%`;handle.style.top=`${(sy+1)*50}%`;handle.style.cursor=sx===0?'ns-resize':sy===0?'ew-resize':sx===sy?'nwse-resize':'nesw-resize';handle.dataset.corner=String(!!(sx&&sy));selectionBox.append(handle);
+    handle.addEventListener('pointerdown',e=>{if(e.button!==0||controlDrag||state.drag||batch.busy||!blurPanel.hidden)return;const l=selected();if(!l){startCollectiveResize(e,sx,sy,handle);return}if(l.locked)return;e.preventDefault();e.stopPropagation();remember();const a=l.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);controlDrag={kind:l.type==='image'&&(!sx||!sy)?'crop':'resize',layer:l,pointer:e.pointerId,sx,sy,w:l.w,h:l.h,a,startPoint:point(e),start:{x:l.x,y:l.y,w:l.w,h:l.h,angle:l.angle,crop:AbkLayerEditor.cropOf(l),image:l.image},anchorX:l.x-sx*l.w/2*c+sy*l.h/2*s,anchorY:l.y-sx*l.w/2*s-sy*l.h/2*c};handle.setPointerCapture(e.pointerId)});
+    handle.addEventListener('pointermove',e=>{const d=controlDrag;if(!d||d.pointer!==e.pointerId)return;const p=point(e);if(d.kind==='collective-resize'){updateCollectiveResize(d,p);return}const c=Math.cos(d.a),s=Math.sin(d.a),l=d.layer;if(d.kind==='crop'){const dx=p.x-d.startPoint.x,dy=p.y-d.startPoint.y,next=AbkLayerEditor.dragCrop(d.start,d.sx,d.sy,dx*c+dy*s,-dx*s+dy*c);Object.assign(l,{x:d.start.x,y:d.start.y,w:d.start.w,h:d.start.h,crop:{...d.start.crop}});AbkLayerEditor.applyCrop(l,next)}else{const dx=p.x-d.anchorX,dy=p.y-d.anchorY,lx=dx*c+dy*s,ly=-dx*s+dy*c;if(d.sx&&d.sy){const scale=Math.max(.05,Math.min(5,Math.max(d.sx*lx/d.w,d.sy*ly/d.h)));l.w=d.w*scale;l.h=d.h*scale}else if(d.sx)l.w=Math.max(10,Math.min(5000,d.sx*lx));else l.h=Math.max(10,Math.min(5000,d.sy*ly));l.x=d.anchorX+(d.sx*l.w*c-d.sy*l.h*s)/2;l.y=d.anchorY+(d.sx*l.w*s+d.sy*l.h*c)/2}draw(ctx,false);updateOverlay()});
     for(const type of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(type,()=>{if(controlDrag){controlDrag=null;render()}});
   }
   const rotateHandle=document.createElement('div');rotateHandle.className='selection-rotate';rotateHandle.title='Rotate layer';selectionBox.append(rotateHandle);

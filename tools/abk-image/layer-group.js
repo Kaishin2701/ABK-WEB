@@ -9,5 +9,13 @@
   }
   function ungroup(layers,groupId){if(!groupId)return false;let changed=false;for(const layer of layers)if(layer.groupId===groupId){delete layer.groupId;changed=true}return changed}
   function move(layers,groupId,dx,dy){if(!groupId||!Number.isFinite(dx)||!Number.isFinite(dy))return false;const members=layers.filter(layer=>layer.groupId===groupId);if(members.length<2||members.some(layer=>!eligible(layer)))return false;for(const layer of members){layer.x+=dx;layer.y+=dy}return true}
-  return {group,ungroup,move};
+  // Scale from the original geometry so repeated pointer events cannot accumulate drift.
+  function resize(snapshots,anchorX,anchorY,scale){
+    for(const {layer,x,y,w,h,fontSize} of snapshots){
+      layer.x=anchorX+(x-anchorX)*scale;layer.y=anchorY+(y-anchorY)*scale;
+      layer.w=w*scale;layer.h=h*scale;
+      if(layer.type==='text'&&Number.isFinite(fontSize))layer.fontSize=fontSize*scale;
+    }
+  }
+  return {group,ungroup,move,resize};
 });
