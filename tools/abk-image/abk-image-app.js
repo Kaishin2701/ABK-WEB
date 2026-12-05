@@ -280,7 +280,42 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
   function closePageMenu(){pageMenu.hidden=true;pageMenu.replaceChildren()}
   function openPageMenu(page,x,y){if(batch.busy)return;storePage();pageMenu.replaceChildren();const options=[['Duplicate page',()=>{storePage();const layers=page.layers.map(layer=>({...layer,id:uid()}));const copy={name:page.name+' copy',renameTemplate:page.renameTemplate,layers,selected:null,undo:[],redo:[]};batch.pages.splice(batch.pages.indexOf(page)+1,0,copy);switchPage(copy)}],['Rename page',()=>renamePage(page,x,y)],['Delete page',()=>{if(!confirm(`Delete ${page.name} and its edits?`))return;storePage();const index=batch.pages.indexOf(page);if(index<0)return;batch.pages.splice(index,1);if(!batch.pages.length)batch.pages.push({name:'Page 1',layers:[],selected:null,undo:[],redo:[]});if(page===batch.current){batch.current=null;switchPage(batch.pages[Math.min(index,batch.pages.length-1)])}else renderBatch()}]];for(const [label,action] of options){const item=button(label,label,()=>{closePageMenu();action()});item.setAttribute('role','menuitem');pageMenu.append(item)}pageMenu.hidden=false;pageMenu.style.left=`${Math.max(0,Math.min(x,window.innerWidth-pageMenu.offsetWidth-8))}px`;pageMenu.style.top=`${Math.max(0,Math.min(y,window.innerHeight-pageMenu.offsetHeight-8))}px`}
   document.addEventListener('pointerdown',event=>{if(!pageMenu.hidden&&!pageMenu.contains(event.target))closePageMenu()});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!pageMenu.hidden){event.preventDefault();event.stopImmediatePropagation();closePageMenu()}},true);
-  function renderBatch(){batchItems.replaceChildren();for(const [index,page] of batch.pages.entries()){const display=pageDisplayName(page);const wrap=document.createElement('div');wrap.className='page-card';const b=button('',`Open page ${display}`,()=>switchPage(page));b.className='batch-item'+(page===batch.current?' active':'');b.title=display;const thumb=document.createElement('canvas');thumb.width=150;thumb.height=100;thumb.className='page-thumb';const thumbContext=thumb.getContext('2d');thumbContext.fillStyle='#fff';thumbContext.fillRect(0,0,150,100);thumbContext.save();thumbContext.translate(25,0);thumbContext.scale(.1,.1);draw(thumbContext,false,page.layers);thumbContext.restore();const label=document.createElement('span');label.className='page-name';label.textContent=`${index+1} - ${display}`;b.append(thumb,label);b.addEventListener('contextmenu',event=>{event.preventDefault();openPageMenu(page,event.clientX,event.clientY)});const more=button('⋯',`Options for ${display}`,event=>{});more.className='page-menu-trigger';more.setAttribute('aria-label',`Options for ${display}`);more.onclick=event=>{event.stopPropagation();const rect=more.getBoundingClientRect();openPageMenu(page,rect.left,rect.bottom)};wrap.append(b,more);batchItems.append(wrap)}const add=button('+','Add blank page',()=>{if(batch.busy)return;storePage();const page={name:`Page ${batch.pages.length+1}`,layers:[],selected:null,undo:[],redo:[]};batch.pages.push(page);switchPage(page)});add.className='page-add';add.setAttribute('aria-label','Add blank page');batchItems.append(add);title.textContent=`Pages · ${batch.pages.length}`}
+  let draggedPage=null,markedPageCard=null;
+  function clearPageDropMark(){
+    markedPageCard?.classList.remove('page-drop-before','page-drop-after');markedPageCard=null;
+  }
+  function pageDropBefore(card,event){const rect=card.getBoundingClientRect();return event.clientX<rect.left+rect.width/2}
+  function wirePageDrag(card,button,page){
+    button.draggable=true;
+    button.addEventListener('dragstart',event=>{
+      if(batch.busy||batch.pages.length<2){event.preventDefault();return}
+      draggedPage=page;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-abk-page','page');card.classList.add('page-dragging');
+    });
+    button.addEventListener('dragend',()=>{draggedPage=null;clearPageDropMark();card.classList.remove('page-dragging')});
+    card.addEventListener('dragover',event=>{
+      if(!draggedPage||batch.busy)return;
+      clearPageDropMark();if(draggedPage===page)return;
+      event.preventDefault();event.dataTransfer.dropEffect='move';markedPageCard=card;
+      card.classList.add(pageDropBefore(card,event)?'page-drop-before':'page-drop-after');
+    });
+    card.addEventListener('dragleave',event=>{if(markedPageCard===card&&!card.contains(event.relatedTarget))clearPageDropMark()});
+    card.addEventListener('drop',event=>{
+      if(!draggedPage||batch.busy)return;
+      event.preventDefault();event.stopPropagation();
+      const source=draggedPage;draggedPage=null;clearPageDropMark();const sourceIndex=batch.pages.indexOf(source);
+      if(source===page||sourceIndex<0||!batch.pages.includes(page))return;
+      const before=pageDropBefore(card,event);
+      batch.pages.splice(sourceIndex,1);batch.pages.splice(batch.pages.indexOf(page)+(before?0:1),0,source);
+      renderBatch();
+    });
+  }
+  batchItems.addEventListener('dragover',event=>{
+    if(!draggedPage||batch.busy||batchItems.scrollWidth<=batchItems.clientWidth)return;
+    const rect=batchItems.getBoundingClientRect(),edge=Math.min(40,rect.width/4);
+    if(event.clientX<rect.left+edge)batchItems.scrollLeft-=18;
+    else if(event.clientX>rect.right-edge)batchItems.scrollLeft+=18;
+  });
+  function renderBatch(){batchItems.replaceChildren();for(const [index,page] of batch.pages.entries()){const display=pageDisplayName(page);const wrap=document.createElement('div');wrap.className='page-card';const b=button('',`Open page ${display}`,()=>switchPage(page));b.className='batch-item'+(page===batch.current?' active':'');b.title=display;const thumb=document.createElement('canvas');thumb.width=150;thumb.height=100;thumb.className='page-thumb';const thumbContext=thumb.getContext('2d');thumbContext.fillStyle='#fff';thumbContext.fillRect(0,0,150,100);thumbContext.save();thumbContext.translate(25,0);thumbContext.scale(.1,.1);draw(thumbContext,false,page.layers);thumbContext.restore();const label=document.createElement('span');label.className='page-name';label.textContent=`${index+1} - ${display}`;b.append(thumb,label);b.addEventListener('contextmenu',event=>{event.preventDefault();openPageMenu(page,event.clientX,event.clientY)});const more=button('⋯',`Options for ${display}`,event=>{});more.className='page-menu-trigger';more.setAttribute('aria-label',`Options for ${display}`);more.onclick=event=>{event.stopPropagation();const rect=more.getBoundingClientRect();openPageMenu(page,rect.left,rect.bottom)};wirePageDrag(wrap,b,page);wrap.append(b,more);batchItems.append(wrap)}const add=button('+','Add blank page',()=>{if(batch.busy)return;storePage();const page={name:`Page ${batch.pages.length+1}`,layers:[],selected:null,undo:[],redo:[]};batch.pages.push(page);switchPage(page)});add.className='page-add';add.setAttribute('aria-label','Add blank page');batchItems.append(add);title.textContent=`Pages · ${batch.pages.length}`}
   batch.current={name:'Design',layers:state.layers,selected:null,undo:state.undo,redo:state.redo};batch.pages.push(batch.current);renderBatch();
   const layerEditor=document.createElement('section');layerEditor.className='layer-editor';layerEditor.setAttribute('aria-label','Layer Editor');layerEditor.innerHTML='<h2>Layer Editor</h2><label>Quick Edit type<select data-quick-type><option value="shirt">Shirt</option><option value="kit">Kit</option></select></label><button type="button" data-quick>Quick Edit</button><button type="button" data-quick-all>Quick Edit All</button><label>Content padding (px)<input type="number" min="0" max="200" step="1" value="10" data-padding></label><button type="button" data-fit>Fit to content</button>';document.querySelector('aside.right').prepend(layerEditor);
   const quickStates=new WeakMap();

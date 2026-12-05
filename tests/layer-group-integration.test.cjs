@@ -5,6 +5,28 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.join(__dirname,'../tools/abk-image');
 
+test('page thumbnail drag changes the saved order without changing the active page',async()=>{
+  const {nodes,openProject,saveProject}=editor();
+  await openProject({version:2,activePage:0,pages:['Home','Away','Third'].map(name=>({name,layers:[]}))});
+  const strip=nodes.find(n=>n.className==='batch-items'),dataTransfer={setData(){}};
+  const drag=(from,to,x)=>{
+    const source=strip.children[from].children[0],target=strip.children[to];
+    assert.equal(source.draggable,true);
+    source.emit('dragstart',{dataTransfer});
+    target.emit('dragover',{clientX:x,dataTransfer});
+    assert.equal(dataTransfer.dropEffect,'move');
+    target.emit('drop',{clientX:x,dataTransfer});
+    source.emit('dragend',{dataTransfer});
+  };
+  drag(0,2,750);
+  const saved=await saveProject();
+  assert.deepEqual(saved.pages.map(p=>p.name),['Away','Third','Home']);
+  assert.equal(saved.activePage,2);
+  assert.equal(strip.children[2].children[0].children[1].textContent,'3 - Home');
+  drag(2,0,250);
+  assert.deepEqual((await saveProject()).pages.map(p=>p.name),['Home','Away','Third']);
+});
+
 test('Quick Edit All processes mixed pages without switching pages and supports per-page Undo',async()=>{
   const {byId,nodes,saveProject,openProject}=editor();
   const img=(id,extra={})=>({id,type:'image',src:'data:image/png;base64,AAAA',x:200,y:250,w:100,h:100,angle:0,visible:true,opacity:1,...extra});

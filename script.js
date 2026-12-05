@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.3.1',
+        version: '9.3.2',
         label: 'Current release',
+        title: 'Clearer CFS badge confirmation and page reordering',
+        description: 'CFS Bundle now requires an explicit Yes or No for free sleeve badges on each item. Confirmed badges appear as included in Bundle Facts, not as optional add-ons. In ABK Image, drag page thumbnails to reorder them without leaving the active page. The new order is saved with the project and used for batch export.'
+    },
+    {
+        version: '9.3.1',
+        label: 'Previous release',
         title: 'Multi-page project saving and improved editing',
         description: 'Save Project now preserves every page and lets you name the project file. Reopening restores page order, layers, groups, and the active page while still supporting older single-page files. Quick Edit centres a single image, the mouse wheel scrolls the Pages strip horizontally, and Blur adds click-to-stamp round brush marks and a draggable rectangle with Shift for a square.'
     },

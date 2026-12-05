@@ -221,11 +221,30 @@ function configureActiveSite() {
   bundleFixedFactsSummary.textContent = isCfs
     ? "Fact-first description · Free included sleeve badges where selected · Item-specific contents"
     : "Version: Fan version · Material: Polyester";
+  if (isCfs) configureCfsBundleSleeveBadge();
 
   [...productKindSelect.options].forEach((option) => {
     option.disabled = false;
   });
   updateLoadSampleButtonLabel();
+}
+
+function configureCfsBundleSleeveBadge() {
+  const label = "Free sleeve badge included?";
+  document.querySelector("#bundleSleeveBadgeLabel").textContent = label;
+  bundleBadgeStatusSelect.setAttribute("aria-label", label);
+  bundleBadgeStatusSelect.required = true;
+  // Keep Yes/No closed to arbitrary values while preserving the existing fact keys.
+  bundleBadgeStatusSelect.dataset.enhance = "false";
+  for (const option of bundleBadgeStatusSelect.options) {
+    option.textContent = option.value === "available" ? "Yes" : "No";
+  }
+  const prompt = document.createElement("option");
+  prompt.value = "";
+  prompt.textContent = "Select Yes or No…";
+  prompt.disabled = true;
+  bundleBadgeStatusSelect.prepend(prompt);
+  bundleBadgeStatusSelect.value = "";
 }
 
 function updateLoadSampleButtonLabel() {
@@ -1675,7 +1694,7 @@ function expectedAudienceForRecipient(recipientRole) {
   }[recipientRole] || "";
 }
 
-function validateBundlePiece(piece) {
+function validateBundlePiece(piece, site = "KFK") {
   const errors = [];
   if (!piece.recipient_role) errors.push("Choose who this Piece is for. Use None when no recipient applies.");
   if (piece.recipient_role === "other" && !piece.recipient_label) errors.push("Enter a recipient label for Other.");
@@ -1716,6 +1735,9 @@ function validateBundlePiece(piece) {
   }
   const sleeveBadgeAvailable = piece.badge_status === "available";
   const chestBadgeAvailable = piece.chest_badge_status === "available";
+  if (site === "CFS" && !["available", "unavailable"].includes(piece.badge_status)) {
+    errors.push("Choose Yes or No for Free sleeve badge included.");
+  }
   if (sleeveBadgeAvailable && !piece.badge_league) errors.push("Enter the sleeve / shoulder badge name.");
   if (chestBadgeAvailable && !piece.chest_badge_league) errors.push("Enter the chest badge name.");
   const titlePlayerPrint = inferBundlePlayerPrintFromName(piece.product_name);
@@ -1757,7 +1779,7 @@ function validateBundlePiece(piece) {
 }
 
 function bundlePieceValidationErrors(piece) {
-  return [...new Set(validateBundlePiece(piece))];
+  return [...new Set(validateBundlePiece(piece, activeSite))];
 }
 
 function showBundlePieceErrors(errors) {
@@ -2066,7 +2088,7 @@ function resetBundlePieceEditor() {
     .forEach((field) => { field.value = ""; });
   setEnhancedSelectValue(bundleRecipientSelect, "");
   setEnhancedSelectValue(bundleAudienceSelect, "");
-  setEnhancedSelectValue(bundleBadgeStatusSelect, "unavailable");
+  setEnhancedSelectValue(bundleBadgeStatusSelect, activeSite === "CFS" ? "" : "unavailable");
   setEnhancedSelectValue(bundleChestBadgeStatusSelect, "unavailable");
   setEnhancedSelectValue(bundleProductSelect, "Kit");
   setEnhancedSelectValue(bundleKitTypeSelect, "home");
@@ -4627,7 +4649,7 @@ function generateBundle() {
   if (facts.bundle_items_list.length < 2) blockers.push("Add at least two complete Pieces.");
   if (facts.bundle_items_list.length > maxBundlePieces) blockers.push(`A Bundle can contain up to ${maxBundlePieces} Pieces.`);
   facts.bundle_items_list.forEach((piece, index) => {
-    validateBundlePiece(piece).forEach((error) => blockers.push(`Piece ${index + 1} — ${bundleRecipientLabelForPiece(piece)}: ${error}`));
+    validateBundlePiece(piece, activeSite).forEach((error) => blockers.push(`Piece ${index + 1} — ${bundleRecipientLabelForPiece(piece)}: ${error}`));
   });
 
   if (activeSite === "KFK" && isBirthdayGiftPack(facts)) blockers.push(...validateBirthdayGiftPackFacts(facts));
