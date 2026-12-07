@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.3.2',
+        version: '9.4.0',
         label: 'Current release',
+        title: 'Simpler Gift Pack creation for KFK and CFS',
+        description: 'Create Description now offers one Gift Pack workflow per site, without a bundle type selector. KFK blocks names and generated descriptions containing Birthday. CFS adds the free sleeve badge line to Bundle Facts when at least one eligible item includes a confirmed badge, and omits it for Retro packs and packs without an eligible badge.'
+    },
+    {
+        version: '9.3.2',
+        label: 'Previous release',
         title: 'Clearer CFS badge confirmation and page reordering',
         description: 'CFS Bundle now requires an explicit Yes or No for free sleeve badges on each item. Confirmed badges appear as included in Bundle Facts, not as optional add-ons. In ABK Image, drag page thumbnails to reorder them without leaving the active page. The new order is saved with the project and used for batch export.'
     },

@@ -51,11 +51,34 @@ test("CFS rejects missing confirmation, accepts No and requires a name for Yes",
   assert.deepEqual(errors("","","KFK"),[]);
 });
 
-test("Bundle Facts mentions free badges only for confirmed items", () => {
-  const ctx = vm.createContext({esc:String,humanList:items=>items.join(" and ")});
+test("Bundle Facts uses the exact badge sentence for one or more eligible items", () => {
+  const ctx = vm.createContext({});
+  load(ctx,"cfsBundleSleeveBadgeEligible","buildCfsBundleSummary");
   load(ctx,"cfsBundleBadgeFact","renderCfsBundleFacts");
-  const pieces = [{reference:"Home shirt"},{reference:"Away shirt"}];
-  assert.equal(ctx.cfsBundleBadgeFact({pieces,sleeveBadgeEligible:[]}),"");
-  assert.match(ctx.cfsBundleBadgeFact({pieces,sleeveBadgeEligible:pieces.slice(0,1)}),/Free sleeve badge included for the Home shirt\./);
-  assert.match(ctx.cfsBundleBadgeFact({pieces,sleeveBadgeEligible:pieces}),/Free sleeve badges included\./);
+  const yes = {product_name:"England Home Shirt", badge_status:"available"};
+  const no = {product_name:"Wolves Home Shirt", badge_status:"unavailable"};
+  const retro = {product_name:"England Retro 1998 Shirt", badge_status:"available"};
+  const line = "<li><strong>Sleeve badge:</strong> Free sleeve badges included.</li>";
+  const render = (facts, pieces) => ctx.cfsBundleBadgeFact({sleeveBadgeEligible:ctx.cfsBundleSleeveBadgeEligible(facts,pieces)});
+  for (const bundle_type of ["piece_bundle", "birthday_gift_pack_home_away_kids"]) {
+    const regular = {bundle_type, bundle_name:"England Shirt Pack"};
+    assert.equal(render(regular, [no, no]), "");
+    assert.equal(render(regular, [yes, no]), line);
+    assert.equal(render(regular, [yes, yes]), line);
+    assert.equal(render(regular, [retro, no]), "");
+    assert.equal(render(regular, [retro, yes]), line);
+    assert.equal(render(regular, [{...yes, kit_type:"retro"}, no]), "");
+    assert.equal(render({...regular, bundle_name:"England RETRO Shirt Pack"}, [yes, yes]), "");
+    assert.equal(render({...regular, product_era:"retro"}, [yes, yes]), "");
+  }
+});
+
+test("KFK rejects Birthday in titles and generated copy, without applying its rule to CFS", () => {
+  const ctx = vm.createContext({});
+  load(ctx,"kfkBirthdayIssue","generate");
+  assert.match(ctx.kfkBirthdayIssue("KFK", "England bIrThDaY Gift", "Product name"), /^Product name contains/);
+  assert.match(ctx.kfkBirthdayIssue("KFK", "England BIRTHDAY-Gift Pack", "Bundle name"), /^Bundle name contains/);
+  assert.match(ctx.kfkBirthdayIssue("KFK", "<p>Birthday Gift Pack</p>", "Description"), /^Description contains/);
+  assert.equal(ctx.kfkBirthdayIssue("KFK", "England Gift Pack", "Bundle name"), "");
+  assert.equal(ctx.kfkBirthdayIssue("CFS", "England Birthday Pack", "Bundle name"), "");
 });

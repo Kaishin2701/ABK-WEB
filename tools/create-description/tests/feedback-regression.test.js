@@ -651,8 +651,7 @@ const coupleHtml = context.renderPieceBasedBundleDescription({
 });
 assert.match(coupleHtml, /Products:<\/strong> Away men's shirt and Away women's shirt\./);
 
-assert.match(htmlSource, /id="bundleTypeSelect"/);
-assert.match(htmlSource, /value="birthday_gift_pack_home_away_kids"/);
+assert.doesNotMatch(htmlSource, /bundleTypeSelect|bundleTypeChoices|data-bundle-type/);
 assert.doesNotMatch(htmlSource, /Birthday Gift Pack policy confirmations/);
 assert.doesNotMatch(htmlSource, /giftPackPolicyConfirmation/);
 assert.match(htmlSource, /id="bundleSizeRangeSelect"/);
@@ -675,12 +674,13 @@ assert.doesNotMatch(htmlSource, /id="bundleAdvancedOptions"/);
 assert.doesNotMatch(htmlSource, /Custom range/);
 assert.match(htmlSource, /id="bundleRecipientLabelField" class="hidden"/);
 assert.doesNotMatch(htmlSource, />\s*Bundle label\s*</);
-assert.match(appSource, /bundle_label: isGiftPack \? \(activeSite === "CFS" \? "CFS Gift Pack" : "KFK Birthday Gift Pack"\) : "Standard Bundle"/);
-assert.match(appSource, /gift_pack_returns_policy: isGiftPack && activeSite === "KFK" \? "approved" : ""/);
+assert.match(appSource, /bundle_label: isKfk \? "Gift Pack" : "CFS Gift Pack"/);
+assert.match(appSource, /gift_pack_returns_policy: isKfk \? "approved" : ""/);
 assert.match(appSource, /bundleModeTab\.disabled = false/);
-assert.match(appSource, /giftPackBundleTypeButton\.textContent = giftPackLabel/);
+assert.doesNotMatch(appSource, /bundleTypeSelect|bundleTypeChoices|cfsBundleTypeField/);
+assert.match(htmlSource, /data-mode="bundle">Gift Pack<\/button>/);
 assert.match(appSource, /activeSite === "CFS"[\s\S]*renderCfsBundleDescription/);
-assert.match(appSource, /Load CFS Bundle sample/);
+assert.match(appSource, /Load CFS Gift Pack sample/);
 assert.match(appSource, /syncBirthdayGiftPackEditorConstraints/);
 assert.doesNotMatch(appSource, /isGiftPack \? new Set\(\["kids"\]\)/);
 assert.doesNotMatch(appSource, /isGiftPack \? new Set\(\["Kit"\]\)/);
@@ -688,12 +688,36 @@ assert.match(appSource, /value: "extended_3xl"/);
 assert.match(appSource, /value: "extended_4xl"/);
 assert.match(appSource, /Suggested\)/);
 assert.doesNotMatch(appSource, /value: "custom"/);
-assert.match(htmlSource, />Standard Bundle<\/button>/);
-assert.match(htmlSource, />KFK Birthday Gift Pack<\/button>/);
+assert.doesNotMatch(htmlSource, /Standard Bundle|Bundle type/);
+assert.doesNotMatch(htmlSource, /id="kfkGiftPack|This is a Gift Pack/);
+assert.match(htmlSource, /id="cfsRetroBundle" type="checkbox"> This is a Retro Bundle/);
+assert.doesNotMatch(htmlSource, /Birthday Gift Pack/);
 assert.doesNotMatch(htmlSource, />Standard Bundle: 2–4 Pieces<\/option>/);
 assert.doesNotMatch(htmlSource, />KFK Birthday Gift Pack: 2–4 Kids Kits<\/option>/);
 assert.match(htmlSource, /Items added: 0 \/ 4/);
 assert.match(appSource, /const maxBundlePieces = 4;/);
+
+const bundleFormContext = vm.createContext({
+  activeSite: "KFK",
+  defaultFacts: { site: "KFK" },
+  bundleForm: { elements: { bundle_name: { value: "Nottingham Forest Gift Pack" } } },
+  cfsRetroBundle: { checked: false },
+  bundleItems: []
+});
+vm.runInContext(sourceBetween("function getBundleFacts", "function applyDerivedSizeFacts"), bundleFormContext);
+for (const [site, label] of [["KFK", "Gift Pack"], ["CFS", "CFS Gift Pack"]]) {
+  bundleFormContext.activeSite = site;
+  bundleFormContext.defaultFacts.site = site;
+  const facts = bundleFormContext.getBundleFacts();
+  assert.equal(facts.bundle_type, "birthday_gift_pack_home_away_kids");
+  assert.equal(facts.bundle_label, label);
+  for (const policy of ["returns", "promotion", "packaging"]) {
+    assert.equal(facts[`gift_pack_${policy}_policy`], site === "KFK" ? "approved" : "");
+  }
+}
+bundleFormContext.activeSite = "CFS";
+bundleFormContext.cfsRetroBundle.checked = true;
+assert.equal(bundleFormContext.getBundleFacts().product_era, "retro");
 
 const giftPackPieces = [
   {
@@ -719,7 +743,7 @@ const giftPackFacts = {
 };
 assert.equal(context.isBirthdayGiftPack(giftPackFacts), true);
 assert.deepEqual(Array.from(context.validateBirthdayGiftPackFacts(giftPackFacts)), []);
-assert.match(Array.from(context.validateBirthdayGiftPackFacts({ ...giftPackFacts, gift_pack_packaging_policy: "" }))[0], /all Birthday Gift Pack policies/i);
+assert.match(Array.from(context.validateBirthdayGiftPackFacts({ ...giftPackFacts, gift_pack_packaging_policy: "" }))[0], /all Gift Pack policies/i);
 
 const independentGiftPackPieces = [
   giftPackPieces[0],
@@ -1093,7 +1117,13 @@ const cfsPartialBadge = renderCfsBundleCase([
   cfsBundlePiece({ recipient_role: "dad" }),
   cfsKidsKit({ piece_id: "son", recipient_role: "son", badge_status: "unavailable", badge_league: "" })
 ]).html;
-assert.match(cfsPartialBadge, /Free sleeve badge included for the Dad's shirt\./);
+assert.equal((cfsPartialBadge.match(/Sleeve badge:<\/strong> Free sleeve badges included\./g) || []).length, 1);
+const cfsBadgePieces = [
+  cfsBundlePiece(),
+  cfsBundlePiece({ piece_id: "away", kit_type: "away" })
+];
+assert.doesNotMatch(renderCfsBundleCase(cfsBadgePieces, { bundle_name: "England Retro Bundle" }).html, /Sleeve badge:/);
+assert.doesNotMatch(renderCfsBundleCase(cfsBadgePieces, { product_era: "retro" }).html, /Sleeve badge:/);
 const cfsUniqueFacts = cfsBundleCases[1].summary;
 assert.notEqual(context.renderCfsBundleDescription(cfsUniqueFacts, 0), context.renderCfsBundleDescription(cfsUniqueFacts, 1));
 const cfsFourItems = renderCfsBundleCase([
@@ -1195,8 +1225,8 @@ orderedTypeSequences.forEach((sequence, sequenceIndex) => {
     });
     const facts = cfsBundleFacts(pieces, {
       bundle_name: `CFS matrix ${sequenceIndex}-${configuration}`,
-      bundle_type: configuration === 2 ? "birthday_gift_pack_home_away_kids" : "piece_bundle",
-      bundle_label: configuration === 2 ? "CFS Gift Pack" : "Standard Bundle"
+      bundle_type: "birthday_gift_pack_home_away_kids",
+      bundle_label: "CFS Gift Pack"
     });
     const summary = context.buildCfsBundleSummary(facts);
     const revision = (sequenceIndex + configuration) % 15;

@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Create Description KFK</title>
-    <link rel="stylesheet" href="./styles.css?v=7.2.1">
+    <link rel="stylesheet" href="./styles.css?v=gift-pack-only">
   </head>
   <body>
     <header class="topbar">
@@ -13,7 +13,7 @@
         <h1 id="cdfBuilderTitle">Create Description (KFK)</h1>
         <div class="mode-tabs" aria-label="Builder mode">
           <button class="mode-tab active" type="button" data-mode="product">Product</button>
-          <button id="bundleModeTab" class="mode-tab" type="button" data-mode="bundle">Bundle</button>
+          <button id="bundleModeTab" class="mode-tab" type="button" data-mode="bundle">Gift Pack</button>
         </div>
       </div>
       <div class="top-actions">
@@ -218,24 +218,13 @@
         </form>
 
         <form id="bundleForm" class="fact-grid hidden">
-          <div class="span-2 compact-choice-field">
-            <span class="field-label">Bundle type</span>
-            <div id="bundleTypeChoices" class="segmented-choice" role="group" aria-label="Bundle type">
-              <button type="button" data-bundle-type="piece_bundle">Standard Bundle</button>
-              <button id="giftPackBundleTypeButton" type="button" data-bundle-type="birthday_gift_pack_home_away_kids">KFK Birthday Gift Pack</button>
-            </div>
-            <select id="bundleTypeSelect" class="hidden" name="bundle_type" data-enhance="false" aria-hidden="true" tabindex="-1">
-              <option value="piece_bundle">Standard Bundle</option>
-              <option id="giftPackBundleTypeOption" value="birthday_gift_pack_home_away_kids">KFK Birthday Gift Pack</option>
-            </select>
-          </div>
-
           <label class="span-2">
-            Bundle name
-            <input name="bundle_name" type="text" placeholder="Inter Miami Dad &amp; Son Bundle 2026/27" required>
+            Gift Pack name
+            <input name="bundle_name" type="text" placeholder="Inter Miami Dad &amp; Son Gift Pack 2026/27" required>
           </label>
-
-          <input name="bundle_label" type="hidden">
+          <div id="cfsRetroBundleField" class="span-2 hidden">
+            <label class="bundle-flag"><input id="cfsRetroBundle" type="checkbox"> This is a Retro Bundle</label>
+          </div>
 
           <div class="span-2 bundle-piece-editor" aria-labelledby="bundle-piece-title">
             <div class="piece-editor-heading">
@@ -479,6 +468,6 @@
     <script src="./templates/product/product-templates.js?v=20260804h"></script>
     <script src="./templates/bundle/bundle-templates.js?v=20261001a"></script>
     <script src="./templates/template-registry.js?v=20261001a"></script>
-    <script src="./app.js?v=7.2.2-cfs-badge"></script>
+    <script src="./app.js?v=gift-pack-only"></script>
   </body>
 </html>

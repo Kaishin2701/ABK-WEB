@@ -26,7 +26,7 @@ There is nothing to install. Open [`index.html`](./index.html) in a browser.
 8. Check the Preview, HTML and Audit tabs before copying the HTML into a
    human-review workflow.
 
-In **Bundle** mode, enter a Bundle name and optional customer-facing label,
+In **Gift Pack** mode on either site, enter the listing name,
 then configure and add each Piece independently. Every Piece keeps its own
 recipient, product facts, colours, size range, personalisation and badge
 settings. Add between two and four valid Pieces before generating the Bundle
@@ -34,20 +34,23 @@ HTML.
 Men and Women can be selected directly as Piece recipients for couple bundles
 or bundles containing multiple adult shirts.
 
-On KFK, both **Standard Bundle** and **KFK Birthday Gift Pack** accept the same complete
-range of independently configured Pieces, including Kids, Men, Women, Baby,
-shirts, kits, suits, short sleeves and long sleeves. A Birthday Gift Pack made
-entirely from standard Kids kits keeps the Boss-approved Kids Gift Pack wording;
-other Birthday combinations use the shared Piece-based four-section template.
-Birthday descriptions also include the controlled personalised-returns,
-promotion and packaging statements; these policies are never inherited by a
-Standard Piece Bundle.
+On KFK, every bundle is a **Gift Pack**; there is no bundle type selector. A Gift Pack made
+entirely from standard Kids kits keeps the approved Kids Gift Pack wording;
+other combinations use the shared Piece-based template. The approved returns,
+promotion and packaging statements apply to KFK Gift Packs.
+KFK Product and Bundle generation blocks `Birthday` in names and generated
+output, regardless of case. Check the slug, SEO fields, short description and
+images separately in WooCommerce.
 
-CFS uses the same Bundle editor and supports the same two-to-four-item product
+CFS also offers only **Gift Pack**, with no bundle type selector. It uses the
+same editor and supports the same two-to-four-item product
 combinations. Its generated HTML follows the CFS structure: an opening,
 **Bundle Facts**, **What's Included**, conditional **Make It Yours** and
-**Good to Know**. CFS sleeve badges are described as free included badges only
-for the applicable items; they are not presented as optional product add-ons.
+**Good to Know**. Confirm **Free sleeve badge included?** on every item.
+If at least one eligible item has a confirmed badge, **Bundle Facts** includes
+exactly one line: **Sleeve badge:** Free sleeve badges included. Retro bundles
+omit the line. Select **This is a Retro Bundle** if the title does not identify
+the bundle as Retro.
 Plain, pre-printed and mixed bundles keep item-specific personalisation, socks,
 sizes, colours and parcel contents.
 
@@ -133,10 +136,8 @@ publishing approval.
 
 KFK Bundle descriptions are assembled from the verified Piece records using
 the approved four-section structure: What's Included, Product Details, Options
-You Can Add and Before You Order. Standard Bundles and the Birthday Gift Pack
-branch share this structure; Gift Pack returns, promotion and packaging
-statements remain exclusive to the explicitly selected KFK Birthday Gift Pack
-branch. CFS Bundle descriptions use their separate approved CFS structure and
+You Can Add and Before You Order. KFK Gift Packs include their approved
+returns, promotion and packaging statements. CFS Bundle descriptions use their separate approved CFS structure and
 never inherit those KFK policies.
 When a Bundle Piece uses the pre-applied-player configuration, its exact player
 name and number are shown on that Piece under What's Included and Product

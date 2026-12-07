@@ -57,8 +57,7 @@ const productChestBadgeNameControl = document.querySelector("#productChestBadgeN
 const productPersonalisationDisplay = document.querySelector("#productPersonalisationDisplay");
 const productSizeRangeSelect = document.querySelector("#productSizeRangeSelect");
 const productStandardSizeSummary = document.querySelector("#productStandardSizeSummary");
-const bundleTypeSelect = document.querySelector("#bundleTypeSelect");
-const bundleTypeChoices = document.querySelector("#bundleTypeChoices");
+const cfsRetroBundle = document.querySelector("#cfsRetroBundle");
 const bundleRecipientSelect = document.querySelector("#bundleRecipientSelect");
 const bundleRecipientLabelField = document.querySelector("#bundleRecipientLabelField");
 const bundleRecipientLabel = document.querySelector("#bundleRecipientLabel");
@@ -114,8 +113,6 @@ const activeSite = new URLSearchParams(window.location.search).get("site")?.toUp
 const cdfSiteEyebrow = document.querySelector("#cdfSiteEyebrow");
 const cdfBuilderTitle = document.querySelector("#cdfBuilderTitle");
 const bundleModeTab = document.querySelector("#bundleModeTab");
-const giftPackBundleTypeButton = document.querySelector("#giftPackBundleTypeButton");
-const giftPackBundleTypeOption = document.querySelector("#giftPackBundleTypeOption");
 const bundleFixedFactsPanel = document.querySelector("#bundleFixedFactsPanel");
 const bundleFixedFactsLabel = document.querySelector("#bundleFixedFactsLabel");
 const bundleFixedFactsSummary = document.querySelector("#bundleFixedFactsSummary");
@@ -211,15 +208,12 @@ function configureActiveSite() {
 
   bundleModeTab.disabled = false;
   bundleModeTab.setAttribute("aria-disabled", "false");
-  bundleModeTab.textContent = "Bundle";
   bundleModeTab.title = "";
-  const giftPackLabel = isCfs ? "CFS Gift Pack" : "KFK Birthday Gift Pack";
-  giftPackBundleTypeButton.textContent = giftPackLabel;
-  giftPackBundleTypeOption.textContent = giftPackLabel;
+  document.querySelector("#cfsRetroBundleField").classList.toggle("hidden", !isCfs);
   bundleFixedFactsPanel.setAttribute("aria-label", isCfs ? "CFS bundle description rules" : "Fixed KFK facts for every bundle item");
   bundleFixedFactsLabel.textContent = isCfs ? "Fixed CFS bundle rules" : "Fixed KFK facts for every item";
   bundleFixedFactsSummary.textContent = isCfs
-    ? "Fact-first description · Free included sleeve badges where selected · Item-specific contents"
+    ? "Fact-first description · Free included sleeve badges on eligible non-Retro bundles · Item-specific contents"
     : "Version: Fan version · Material: Polyester";
   if (isCfs) configureCfsBundleSleeveBadge();
 
@@ -249,7 +243,7 @@ function configureCfsBundleSleeveBadge() {
 
 function updateLoadSampleButtonLabel() {
   if (activeMode === "bundle") {
-    loadSampleBtn.textContent = activeSite === "CFS" ? "Load CFS Bundle sample" : "Load Bundle sample";
+    loadSampleBtn.textContent = activeSite === "CFS" ? "Load CFS Gift Pack sample" : "Load Gift Pack sample";
     return;
   }
   loadSampleBtn.textContent = activeSite === "CFS" ? "Load CFS Product sample" : "Load sample";
@@ -1525,32 +1519,21 @@ function syncProductControlsFromFacts(facts) {
 }
 
 function getBundleFacts() {
-  const isGiftPack = bundleTypeSelect.value === "birthday_gift_pack_home_away_kids";
+  const isKfk = activeSite === "KFK";
   return {
     ...defaultFacts,
     product_type: "bundle",
-    bundle_type: bundleTypeSelect.value || "piece_bundle",
+    bundle_type: "birthday_gift_pack_home_away_kids",
     bundle_name: bundleForm.elements.bundle_name.value.trim(),
-    bundle_label: isGiftPack ? (activeSite === "CFS" ? "CFS Gift Pack" : "KFK Birthday Gift Pack") : "Standard Bundle",
-    gift_pack_returns_policy: isGiftPack && activeSite === "KFK" ? "approved" : "",
-    gift_pack_promotion_policy: isGiftPack && activeSite === "KFK" ? "approved" : "",
-    gift_pack_packaging_policy: isGiftPack && activeSite === "KFK" ? "approved" : "",
+    product_era: activeSite === "CFS" && cfsRetroBundle.checked ? "retro" : undefined,
+    bundle_label: isKfk ? "Gift Pack" : "CFS Gift Pack",
+    gift_pack_returns_policy: isKfk ? "approved" : "",
+    gift_pack_promotion_policy: isKfk ? "approved" : "",
+    gift_pack_packaging_policy: isKfk ? "approved" : "",
     bundle_items_list: bundleItems.map((piece) => ({ ...piece })),
     visible_size_range: "Varies by Piece",
     size_profile: "bundle_mixed"
   };
-}
-
-function syncBundleTypeControls() {
-  const isGiftPack = bundleTypeSelect.value === "birthday_gift_pack_home_away_kids";
-  bundleForm.elements.bundle_label.value = isGiftPack ? (activeSite === "CFS" ? "CFS Gift Pack" : "KFK Birthday Gift Pack") : "Standard Bundle";
-  bundleTypeChoices.querySelectorAll("[data-bundle-type]").forEach((button) => {
-    const active = button.dataset.bundleType === bundleTypeSelect.value;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
-  });
-  syncBundleItemControls();
-  refreshEnhancedSelects();
 }
 
 function applyDerivedSizeFacts(facts) {
@@ -3430,6 +3413,12 @@ function setBadge(element, text, status) {
   element.className = `badge ${status}`;
 }
 
+function kfkBirthdayIssue(site, value, field) {
+  return site === "KFK" && /\bbirthday\b/i.test(String(value || ""))
+    ? `${field} contains “Birthday”. Remove it before exporting.`
+    : "";
+}
+
 function generate() {
   if (activeMode === "bundle") {
     generateBundle();
@@ -3440,20 +3429,24 @@ function generate() {
 
   const branch = detectBranch(facts);
   const validation = validateFacts(facts, branch);
+  const nameIssue = kfkBirthdayIssue(facts.site, facts.product_name, "Product name");
+  if (nameIssue) validation.blockers.unshift(nameIssue);
   let html = "";
   let audit;
 
   if (validation.blockers.length) {
     audit = auditDescription("", facts, [...validation.blockers], [...validation.reviewFlags]);
     preview.className = "description-preview empty";
-    preview.textContent = "BLOCK: fix the audit issues before generating customer-facing HTML.";
+    preview.textContent = nameIssue || "BLOCK: fix the audit issues before generating customer-facing HTML.";
     htmlOutput.value = "";
   } else {
     html = facts.site === "CFS" ? renderCfsDescription(facts) : renderDescription(facts, branch);
-    audit = auditDescription(html, facts, [...validation.blockers], [...validation.reviewFlags]);
-    preview.className = "description-preview";
-    preview.innerHTML = html;
-    htmlOutput.value = html;
+    const outputIssue = kfkBirthdayIssue(facts.site, html, "Description");
+    audit = auditDescription(outputIssue ? "" : html, facts, outputIssue ? [outputIssue] : [], [...validation.reviewFlags]);
+    preview.className = outputIssue ? "description-preview empty" : "description-preview";
+    if (outputIssue) preview.textContent = outputIssue;
+    else preview.innerHTML = html;
+    htmlOutput.value = outputIssue ? "" : html;
   }
 
   const branchLabel = facts.site === "CFS" && branch
@@ -3506,6 +3499,7 @@ function bundleFactsSignature(facts) {
   return bundleHash(JSON.stringify({
     bundle_type: facts.bundle_type,
     bundle_name: facts.bundle_name,
+    product_era: facts.product_era,
     bundle_label: facts.bundle_label,
     gift_pack_returns_policy: facts.gift_pack_returns_policy,
     gift_pack_promotion_policy: facts.gift_pack_promotion_policy,
@@ -3919,6 +3913,12 @@ function assignCfsBundlePieceReferences(pieces) {
   return prepared;
 }
 
+function cfsBundleSleeveBadgeEligible(facts, pieces) {
+  const isRetro = (piece) => piece.product_era === "retro" || piece.kit_type === "retro" || /\bretro\b/i.test(piece.product_name || "");
+  if (facts.product_era === "retro" || /\bretro\b/i.test(facts.bundle_name || "")) return [];
+  return pieces.filter((piece) => !isRetro(piece) && piece.badge_status === "available");
+}
+
 function buildCfsBundleSummary(facts) {
   const pieces = assignCfsBundlePieceReferences(facts.bundle_items_list);
   const sharedValue = (field) => {
@@ -3940,7 +3940,7 @@ function buildCfsBundleSummary(facts) {
     kitTypes: uniqueTextValues(pieces.map((piece) => titleCaseToken(piece.kit_type))),
     personalisable: pieces.filter((piece) => piece.personalisation_status === "available"),
     fixedPrint: pieces.filter((piece) => piece.listing_configuration === "pre_applied_player"),
-    sleeveBadgeEligible: pieces.filter((piece) => piece.badge_status === "available"),
+    sleeveBadgeEligible: cfsBundleSleeveBadgeEligible(facts, pieces),
     chestBadgeEligible: pieces.filter((piece) => piece.chest_badge_status === "available"),
     customSizes: pieces.filter((piece) => piece.size_range_mode === "custom")
   };
@@ -4042,11 +4042,9 @@ function cfsBundleParcelItem(piece) {
 }
 
 function cfsBundleBadgeFact(summary) {
-  const eligible = summary.sleeveBadgeEligible;
-  if (!eligible.length) return "";
-  if (eligible.length === summary.pieces.length) return "<li><strong>Sleeve badge:</strong> Free sleeve badges included.</li>";
-  if (eligible.length === 1) return `<li><strong>Sleeve badge:</strong> Free sleeve badge included for the ${esc(eligible[0].reference)}.</li>`;
-  return `<li><strong>Sleeve badge:</strong> Free sleeve badges included for ${esc(humanList(eligible.map((piece) => piece.reference)))}.</li>`;
+  return summary.sleeveBadgeEligible.length
+    ? "<li><strong>Sleeve badge:</strong> Free sleeve badges included.</li>"
+    : "";
 }
 
 function renderCfsBundleFacts(summary) {
@@ -4193,12 +4191,14 @@ function auditCfsBundleDescription(html, summary, fingerprint, revision) {
     }
   });
 
+  const badgeLines = bundleFactsItems.map((item) => item.textContent.trim().toLowerCase())
+    .filter((line) => line.startsWith("sleeve badge:"));
   if (summary.sleeveBadgeEligible.length) {
-    if (!bundleFactsText.includes("free sleeve badge") || bundleFactsText.includes("optional") || text.includes("can be added")) {
-      blockers.push("CFS sleeve badges must be described as free and included, not optional.");
+    if (badgeLines.length !== 1 || badgeLines[0] !== "sleeve badge: free sleeve badges included." || text.includes("can be added")) {
+      blockers.push("Bundle Facts must contain exactly one free sleeve badge line, with no optional wording.");
     }
-  } else if (bundleFactsText.includes("sleeve badge:")) {
-    blockers.push("CFS Sleeve badge line must be omitted when no item includes a sleeve badge.");
+  } else if (badgeLines.length) {
+    blockers.push("Omit the Sleeve badge line for Retro bundles and bundles without an eligible sleeve badge.");
   }
   if (summary.chestBadgeEligible.length) {
     reviewFlags.push(`CFS Bundle source does not define customer-facing chest badge wording for: ${refsForPieces(summary.chestBadgeEligible)}.`);
@@ -4252,14 +4252,14 @@ function usesLegacyKidsGiftPackTemplate(summary) {
 function validateBirthdayGiftPackFacts(facts) {
   const blockers = [];
   const pieces = facts.bundle_items_list;
-  if (facts.site !== "KFK") blockers.push("Birthday Gift Pack branch is approved only for KFK.");
-  if (pieces.length < 2 || pieces.length > maxBundlePieces) blockers.push(`Birthday Gift Pack requires between 2 and ${maxBundlePieces} Pieces.`);
+  if (facts.site !== "KFK") blockers.push("Gift Pack branch is approved only for KFK.");
+  if (pieces.length < 2 || pieces.length > maxBundlePieces) blockers.push(`Gift Pack requires between 2 and ${maxBundlePieces} Pieces.`);
   const policiesApproved = [
     facts.gift_pack_returns_policy,
     facts.gift_pack_promotion_policy,
     facts.gift_pack_packaging_policy
   ].every((policy) => policy === "approved");
-  if (!policiesApproved) blockers.push("Confirm all Birthday Gift Pack policies.");
+  if (!policiesApproved) blockers.push("Confirm all Gift Pack policies.");
   return blockers;
 }
 
@@ -4427,10 +4427,10 @@ function auditBirthdayGiftPackDescription(html, summary, fingerprint) {
   const textValue = html.toLowerCase();
   const blockers = [...audit.blockers];
   if (summary.personalisable.length && !textValue.includes("personalised shirts can&rsquo;t be returned")) {
-    blockers.push("Birthday Gift Pack personalised-returns wording is missing.");
+    blockers.push("Gift Pack personalised-returns wording is missing.");
   }
-  if (!textValue.includes("promo codes can&rsquo;t be applied")) blockers.push("Birthday Gift Pack promotion policy is missing.");
-  if (!textValue.includes("standard packaging, not gift-wrapped")) blockers.push("Birthday Gift Pack packaging policy is missing.");
+  if (!textValue.includes("promo codes can&rsquo;t be applied")) blockers.push("Gift Pack promotion policy is missing.");
+  if (!textValue.includes("standard packaging, not gift-wrapped")) blockers.push("Gift Pack packaging policy is missing.");
   const qaStatus = blockers.length ? "block" : audit.review_flags.length ? "review" : "pass";
   return {
     ...audit,
@@ -4465,11 +4465,11 @@ function auditLegacyBirthdayGiftPackDescription(html, summary, fingerprint) {
   const pieces = birthdayGiftPackPieces(summary);
   const badTags = [...root.querySelectorAll("*")].map((node) => node.tagName).filter((tag) => !allowedTags.has(tag));
   if (badTags.length) blockers.push(`HTML contains prohibited tag(s): ${[...new Set(badTags)].join(", ")}.`);
-  if (headings.join("|") !== expectedHeadings.join("|")) blockers.push("Birthday Gift Pack must use the applicable approved sections in order.");
-  if (root.querySelector("p")) blockers.push("Birthday Gift Pack must not add an opening paragraph before What's Included.");
-  if (textValue.includes("key buying details")) blockers.push("Birthday Gift Pack must not use the legacy Key Buying Details section.");
+  if (headings.join("|") !== expectedHeadings.join("|")) blockers.push("Gift Pack must use the applicable approved sections in order.");
+  if (root.querySelector("p")) blockers.push("Gift Pack must not add an opening paragraph before What's Included.");
+  if (textValue.includes("key buying details")) blockers.push("Gift Pack must not use the legacy Key Buying Details section.");
   ["lightweight polyester fabric", "standard packaging, not gift-wrapped"].forEach((phrase) => {
-    if (!textValue.includes(phrase)) blockers.push(`Birthday Gift Pack is missing required copy: ${phrase}.`);
+    if (!textValue.includes(phrase)) blockers.push(`Gift Pack is missing required copy: ${phrase}.`);
   });
   pieces.forEach((piece) => {
     const kitLabel = birthdayGiftPackKitLabel(piece, pieces).toLowerCase();
@@ -4523,7 +4523,7 @@ function auditLegacyBirthdayGiftPackDescription(html, summary, fingerprint) {
     }
   });
   if (summary.personalisable.length && (!textValue.includes("13 letters") || !textValue.includes("2 digits") || !textValue.includes("double-check"))) {
-    blockers.push("Birthday Gift Pack personalisation limits or spelling check are missing.");
+    blockers.push("Gift Pack personalisation limits or spelling check are missing.");
   }
   const unsupported = forbiddenTerms.filter((term) => textValue.includes(term));
   if (unsupported.length) blockers.push(`Description contains unsupported claim term(s): ${unsupported.join(", ")}.`);
@@ -4644,19 +4644,24 @@ function auditPieceBasedBundleDescription(html, summary, fingerprint, revision) 
 
 function generateBundle() {
   const facts = getBundleFacts();
-  const blockers = [];
-  if (!facts.bundle_name) blockers.push("Bundle name is required.");
+  const nameLabel = "Gift Pack name";
+  const nameIssues = [
+    kfkBirthdayIssue(facts.site, facts.bundle_name, nameLabel),
+    ...facts.bundle_items_list.map((piece, index) => kfkBirthdayIssue(facts.site, piece.product_name, `Item ${index + 1} product name`))
+  ].filter(Boolean);
+  const blockers = [...nameIssues];
+  if (!facts.bundle_name) blockers.push(`${nameLabel} is required.`);
   if (facts.bundle_items_list.length < 2) blockers.push("Add at least two complete Pieces.");
   if (facts.bundle_items_list.length > maxBundlePieces) blockers.push(`A Bundle can contain up to ${maxBundlePieces} Pieces.`);
   facts.bundle_items_list.forEach((piece, index) => {
     validateBundlePiece(piece, activeSite).forEach((error) => blockers.push(`Piece ${index + 1} — ${bundleRecipientLabelForPiece(piece)}: ${error}`));
   });
 
-  if (activeSite === "KFK" && isBirthdayGiftPack(facts)) blockers.push(...validateBirthdayGiftPackFacts(facts));
+  if (activeSite === "KFK") blockers.push(...validateBirthdayGiftPackFacts(facts));
 
   if (blockers.length) {
     preview.className = "description-preview empty";
-    preview.textContent = "BLOCK: complete the Bundle and all Piece cards before generating customer-facing HTML.";
+    preview.textContent = nameIssues[0] || "BLOCK: complete the Bundle and all Piece cards before generating customer-facing HTML.";
     htmlOutput.value = "";
     setBadge(branchBadge, `${facts.bundle_items_list.length} Pieces`, "block");
     setBadge(qaBadge, "block", "block");
@@ -4691,39 +4696,20 @@ function generateBundle() {
         generated_at: audit.generated_at
       }]);
     }
-    setBadge(branchBadge, `CFS Bundle · ${summary.pieces.length} items`, audit.qa_status === "block" ? "block" : "pass");
+    setBadge(branchBadge, `CFS Gift Pack · ${summary.pieces.length} items`, audit.qa_status === "block" ? "block" : "pass");
     setBadge(qaBadge, audit.qa_status, audit.qa_status);
     auditOutput.textContent = formatAuditOutput(audit);
     return;
   }
 
   const summary = buildBundleSummary(facts);
-  if (isBirthdayGiftPack(facts)) {
-    const html = renderBirthdayGiftPackDescription(summary);
-    const fingerprint = bundleHash(html.replace(/\s+/g, " ").trim().toLowerCase());
-    const audit = auditBirthdayGiftPackDescription(html, summary, fingerprint);
-    if (audit.qa_status === "block") {
-      preview.className = "description-preview empty";
-      preview.textContent = "BLOCK: generated Birthday Gift Pack HTML failed its branch audit.";
-      htmlOutput.value = "";
-    } else {
-      preview.className = "description-preview";
-      preview.innerHTML = html;
-      htmlOutput.value = html;
-    }
-    setBadge(branchBadge, "KFK Birthday Gift Pack", audit.qa_status === "block" ? "block" : "pass");
-    setBadge(qaBadge, audit.qa_status, audit.qa_status);
-    auditOutput.textContent = formatAuditOutput(audit);
-    return;
-  }
-
-  const html = renderPieceBasedBundleDescription(summary);
+  const html = renderBirthdayGiftPackDescription(summary);
   const fingerprint = bundleHash(html.replace(/\s+/g, " ").trim().toLowerCase());
-  const audit = auditPieceBasedBundleDescription(html, summary, fingerprint, 0);
-
+  const outputIssue = kfkBirthdayIssue(facts.site, html, "Description");
+  const audit = outputIssue ? { qa_status: "block", blockers: [outputIssue] } : auditBirthdayGiftPackDescription(html, summary, fingerprint);
   if (audit.qa_status === "block") {
     preview.className = "description-preview empty";
-    preview.textContent = "BLOCK: generated HTML failed the Bundle audit.";
+    preview.textContent = outputIssue || "BLOCK: generated Gift Pack HTML failed its branch audit.";
     htmlOutput.value = "";
   } else {
     preview.className = "description-preview";
@@ -4731,7 +4717,7 @@ function generateBundle() {
     htmlOutput.value = html;
   }
 
-  setBadge(branchBadge, `Piece Bundle · ${summary.pieces.length}`, audit.qa_status === "block" ? "block" : "pass");
+  setBadge(branchBadge, "KFK Gift Pack", audit.qa_status === "block" ? "block" : "pass");
   setBadge(qaBadge, audit.qa_status, audit.qa_status);
   auditOutput.textContent = formatAuditOutput(audit);
 }
@@ -4861,18 +4847,16 @@ function loadBundleSample() {
   showBundlePieceErrors([]);
   if (activeSite === "CFS") {
     const sample = cfsBundleSampleFacts();
-    setEnhancedSelectValue(bundleTypeSelect, sample.bundle_type);
+    cfsRetroBundle.checked = false;
     bundleForm.elements.bundle_name.value = sample.bundle_name;
     bundleItems = sample.pieces.map((piece) => ({ ...piece }));
     nextBundlePieceId = bundleItems.length + 1;
-    syncBundleTypeControls();
     renderBundleItemsList();
     resetBundlePieceEditor();
     generateBundle();
     return;
   }
-  setEnhancedSelectValue(bundleTypeSelect, "birthday_gift_pack_home_away_kids");
-  bundleForm.elements.bundle_name.value = "Nottingham Forest Birthday Gift Pack Home and Away Kids Football Kit 2026/27";
+  bundleForm.elements.bundle_name.value = "Nottingham Forest Gift Pack Home and Away Kids Football Kit 2026/27";
   bundleItems = [
     {
       piece_id: "piece-1", recipient_role: "none", recipient_label: "", audience: "kids",
@@ -4896,7 +4880,6 @@ function loadBundleSample() {
     }
   ];
   nextBundlePieceId = 3;
-  syncBundleTypeControls();
   renderBundleItemsList();
   resetBundlePieceEditor();
   generateBundle();
@@ -4920,8 +4903,6 @@ function clearAll() {
       field.checked = false;
     });
   });
-  setEnhancedSelectValue(bundleTypeSelect, "piece_bundle");
-
   bundleItems = [];
   editingBundlePieceId = null;
   nextBundlePieceId = 1;
@@ -4936,12 +4917,11 @@ function clearAll() {
   renderBundleItemsList();
   syncProductSelectionFields();
   resetBundlePieceEditor();
-  syncBundleTypeControls();
   refreshEnhancedSelects();
 
   generateBtn.disabled = false;
   generateBtn.textContent = "Generate";
-  setBadge(branchBadge, activeMode === "bundle" ? "Bundle mode" : "No branch yet", "neutral");
+  setBadge(branchBadge, activeMode === "bundle" ? "Gift Pack mode" : "No branch yet", "neutral");
   setBadge(qaBadge, "not run", "neutral");
   preview.className = "description-preview empty";
   preview.textContent = "Generate a description to preview it here.";
@@ -4968,17 +4948,18 @@ function setMode(mode) {
     button.classList.toggle("active", button.dataset.mode === mode);
   });
   variantOffset = 0;
-  setBadge(branchBadge, mode === "bundle" ? "Bundle mode" : "No branch yet", "neutral");
+  setBadge(branchBadge, mode === "bundle" ? "Gift Pack mode" : "No branch yet", "neutral");
   setBadge(qaBadge, "not run", "neutral");
   preview.className = "description-preview empty";
   preview.textContent = mode === "bundle"
-    ? "Add at least two complete Pieces. Description generation is intentionally deferred for this UI phase."
+    ? "Add at least two complete items, then generate the Gift Pack description."
     : "Generate a description to preview it here.";
   htmlOutput.value = "";
   auditOutput.textContent = "qa_status: not_run";
   syncAnotherInputs();
   syncProductSelectionFields();
-  syncBundleTypeControls();
+  syncBundleItemControls();
+  refreshEnhancedSelects();
   updateLoadSampleButtonLabel();
 }
 
@@ -5116,6 +5097,23 @@ form.querySelectorAll("select").forEach((select) => {
   });
 });
 copyBtn.addEventListener("click", async () => {
+  if (activeSite === "CFS" && activeMode === "bundle" && htmlOutput.value) {
+    const facts = getBundleFacts();
+    const hasBadge = cfsBundleSleeveBadgeEligible(facts, facts.bundle_items_list).length > 0;
+    if (hasBadge !== htmlOutput.value.includes("<strong>Sleeve badge:</strong> Free sleeve badges included.")) {
+      generateBundle();
+      return;
+    }
+  }
+  if (activeSite === "KFK") {
+    const titles = activeMode === "bundle"
+      ? [bundleForm.elements.bundle_name.value, ...bundleItems.map((piece) => piece.product_name)]
+      : [productNameInput.value];
+    if ([...titles, htmlOutput.value].some((value) => kfkBirthdayIssue(activeSite, value, "Listing"))) {
+      generate();
+      return;
+    }
+  }
   if (!htmlOutput.value) return;
   await navigator.clipboard.writeText(htmlOutput.value);
   copyBtn.textContent = "Copied";
@@ -5139,16 +5137,9 @@ bundleRecipientSelect.addEventListener("change", () => {
   syncBundleItemControls();
 });
 bundleForm.elements.bundle_name.addEventListener("input", () => { variantOffset = 0; });
-bundleTypeChoices.querySelectorAll("[data-bundle-type]").forEach((button) => {
-  button.addEventListener("click", () => {
-    bundleTypeSelect.value = button.dataset.bundleType;
-    bundleTypeSelect.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-});
-bundleTypeSelect.addEventListener("change", () => {
+cfsRetroBundle.addEventListener("change", () => {
   variantOffset = 0;
-  syncBundleTypeControls();
-  renderBundleItemsList();
+  if (bundleItems.length >= 2) generateBundle();
 });
 bundleProductName.addEventListener("input", inferBundlePieceFromName);
 [bundleAudienceSelect, bundleProductSelect, bundleKitTypeSelect, bundleSocksSelect, bundlePrintSelect, bundlePersonalisationSelect, bundleBadgeStatusSelect, bundleChestBadgeStatusSelect]
@@ -5206,5 +5197,5 @@ loadSample();
 syncProductTypeDefaults();
 syncAnotherInputs();
 syncBundleItemControls();
-syncBundleTypeControls();
+refreshEnhancedSelects();
 renderBundleItemsList();
