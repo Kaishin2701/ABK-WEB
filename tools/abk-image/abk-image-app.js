@@ -387,6 +387,9 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
   effectsToolbar.append(effectsBlur,effectsRemove);document.querySelector('.workspace-bar .spacer').before(effectsToolbar);
   const blurPanel=document.createElement('section');blurPanel.className='blur-panel';blurPanel.hidden=true;blurPanel.setAttribute('aria-label','Blur controls');blurPanel.innerHTML='<h3>Blur</h3><p class="muted" data-blur-status>Select an unlocked image layer.</p><div data-blur-controls hidden><div class="blur-actions"><button type="button" data-mode="brush">Brush</button><button type="button" data-mode="whole">Whole image</button></div><div data-brush-settings><div class="blur-actions"><button type="button" data-brush="paint">Round brush</button><button type="button" data-brush="region" title="Drag a rectangle; hold Shift for a square">Rectangle</button><button type="button" data-brush="erase">Erase</button></div><label data-brush-size>Brush size <output data-size-value>20</output><input type="range" min="1" max="100" value="20" data-size></label><label>Strength <output data-strength-value>25</output><input type="range" min="1" max="100" value="25" data-strength></label></div><label data-whole-settings hidden>Blur intensity <output data-whole-value>0</output><input type="range" min="0" max="100" value="0" data-whole></label><button class="blur-reset" type="button" data-reset>Remove blur</button></div><div class="blur-actions blur-footer"><button type="button" data-cancel-blur>Cancel</button><button type="button" data-save-blur>Save</button></div>';
   document.querySelector('aside.left').append(blurPanel);const blurSettings={brush:'paint',size:10,strength:100,stroke:null};
+  let quickBlurHeld=false;
+  effectsBlur.title='Blur selected image · Hold B and drag to blur rectangles';
+  blurTool.title='Hold B and drag to blur rectangles';
   blurPanel.querySelector('[data-size]').value=blurSettings.size;blurPanel.querySelector('[data-size-value]').textContent=blurSettings.size;blurPanel.querySelector('[data-strength]').value=blurSettings.strength;blurPanel.querySelector('[data-strength-value]').textContent=blurSettings.strength;
   const blurEdits=new Map();
   function captureBlur(layer){if(!blurEdits.has(layer))blurEdits.set(layer,{page:batch.current,blur:layer.blur===undefined?undefined:JSON.parse(JSON.stringify(layer.blur))})}
@@ -402,7 +405,27 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
   const brushCursor=document.createElement('div');brushCursor.className='blur-cursor';brushCursor.hidden=true;brushCursor.setAttribute('aria-hidden','true');stage.append(brushCursor);let brushPointer=null;
   const brushPreview=document.createElement('canvas');brushPreview.width=brushPreview.height=S;brushPreview.className='blur-stroke-preview';brushPreview.setAttribute('aria-hidden','true');stage.append(brushPreview);const brushPreviewContext=brushPreview.getContext('2d');
   function drawBrushPreview(active){const c=brushPreviewContext;c.clearRect(0,0,S,S);if(!active?.started)return;const l=active.layer,crop=AbkLayerEditor.cropOf(l);c.save();c.translate(l.x,l.y);c.rotate(l.angle*Math.PI/180);c.beginPath();c.rect(-l.w/2,-l.h/2,l.w,l.h);c.clip();c.strokeStyle='rgba(0,239,135,.48)';c.shadowColor='rgba(0,239,135,.7)';c.lineCap='round';c.lineJoin='round';for(const stroke of active.previewStrokes){if(stroke.points.length<2)continue;c.lineWidth=l.w*stroke.size/(100*crop.w);c.shadowBlur=Math.min(28,c.lineWidth*.2);c.beginPath();stroke.points.forEach((p,i)=>{const x=((p.x-crop.x)/crop.w-.5)*l.w,y=((p.y-crop.y)/crop.h-.5)*l.h;if(i)c.lineTo(x,y);else c.moveTo(x,y)});c.stroke()}c.restore()}
-  function refreshBrushCursor(){const layer=selected(),visible=blurSettings.brush!=='region'&&!!brushPointer&&!blurPanel.hidden&&!!layer?.image&&!layer.locked&&layer.visible&&currentBlur(layer).mode==='brush'&&(!!blurSettings.stroke||hit(layer,point(brushPointer)));brushCursor.hidden=!visible;canvas.classList.toggle('blur-cursor-visible',visible);if(!visible)return;const rect=canvas.getBoundingClientRect(),stageRect=stage.getBoundingClientRect(),diameter=layer.w*blurSettings.size/100*rect.width/S;brushCursor.style.width=`${diameter}px`;brushCursor.style.height=`${diameter}px`;brushCursor.style.left=`${brushPointer.clientX-stageRect.left}px`;brushCursor.style.top=`${brushPointer.clientY-stageRect.top}px`}
+  function refreshBrushCursor(){const layer=selected(),visible=!quickBlurHeld&&blurSettings.brush!=='region'&&!!brushPointer&&!blurPanel.hidden&&!!layer?.image&&!layer.locked&&layer.visible&&currentBlur(layer).mode==='brush'&&(!!blurSettings.stroke||hit(layer,point(brushPointer)));brushCursor.hidden=!visible;canvas.classList.toggle('blur-cursor-visible',visible);if(!visible)return;const rect=canvas.getBoundingClientRect(),stageRect=stage.getBoundingClientRect(),diameter=layer.w*blurSettings.size/100*rect.width/S;brushCursor.style.width=`${diameter}px`;brushCursor.style.height=`${diameter}px`;brushCursor.style.left=`${brushPointer.clientX-stageRect.left}px`;brushCursor.style.top=`${brushPointer.clientY-stageRect.top}px`}
+  function exitQuickBlur(){
+    if(!quickBlurHeld)return;
+    quickBlurHeld=false;stage.classList.remove('quick-rectangle-blur');
+    const active=blurSettings.stroke;
+    if(active?.quick){
+      blurSettings.stroke=null;drawBrushPreview(null);
+      if(canvas.hasPointerCapture(active.pointer))canvas.releasePointerCapture(active.pointer);
+    }
+    refreshBrushCursor();
+  }
+  document.addEventListener('keydown',event=>{
+    if(quickBlurHeld&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();exitQuickBlur();return}
+    if(event.key?.toLowerCase()!=='b'||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
+        isEditing(event.target)||modalOpen()||batch.busy||quickBackgroundJob?.running||
+        blurSettings.stroke||state.drag||controlDrag||groupDrag)return;
+    event.preventDefault();quickBlurHeld=true;stage.classList.add('quick-rectangle-blur');refreshBrushCursor();
+  });
+  document.addEventListener('keyup',event=>{if(event.key?.toLowerCase()==='b')exitQuickBlur()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)exitQuickBlur()});
+  window.addEventListener('blur',exitQuickBlur);
   canvas.addEventListener('pointermove',event=>{brushPointer={clientX:event.clientX,clientY:event.clientY};refreshBrushCursor()},true);
   canvas.addEventListener('pointerenter',event=>{brushPointer={clientX:event.clientX,clientY:event.clientY};refreshBrushCursor()});
   canvas.addEventListener('pointerleave',()=>{brushPointer=null;refreshBrushCursor()});
@@ -431,20 +454,37 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
     const w=Math.abs(end.x-a.x)*l.w/crop.w,h=Math.abs(end.y-a.y)*l.h/crop.h;
     c.save();c.translate(l.x,l.y);c.rotate(l.angle*Math.PI/180);c.fillStyle='rgba(0,239,135,.28)';c.strokeStyle='#00ef87';c.lineWidth=2;c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h);c.restore();
   }
-  function appendBlurStroke(layer,stroke){
-    captureBlur(layer);remember();const blur=currentBlur(layer);
-    layer.blur={...blur,strokes:[...(blur.strokes||[]),stroke]};
+  function appendBlurStroke(layer,stroke,quick=false){
+    if(!quick||!blurPanel.hidden)captureBlur(layer);
+    remember();const blur=currentBlur(layer);
+    layer.blur={...blur,mode:quick?'brush':blur.mode,strokes:[...(blur.strokes||[]),stroke]};
   }
-  canvas.addEventListener('pointerdown',event=>{const layer=selected();if(blurPanel.hidden||!layer?.image||layer.locked||!layer.visible||currentBlur(layer).mode!=='brush'||event.button!==0||!hit(layer,point(event)))return;event.stopImmediatePropagation();event.preventDefault();const start=blurPoint(layer,event);blurSettings.stroke={layer,region:blurSettings.brush==='region',pointer:event.pointerId,start,last:start,startX:event.clientX,startY:event.clientY,stroke:null,started:false,previewStrokes:[]};canvas.setPointerCapture(event.pointerId)},true);
+  canvas.addEventListener('pointerdown',event=>{
+    if(event.button!==0)return;
+    const quick=quickBlurHeld,p=point(event),layer=quick&&blurPanel.hidden?canvasLayer(p):selected();
+    if(quick){event.stopImmediatePropagation();event.preventDefault()}
+    if(blurSettings.stroke||batch.busy||modalOpen()||quickBackgroundJob?.running||
+        (blurPanel.hidden&&!quick)||!layer?.image||layer.type!=='image'||layer.locked||!layer.visible||!hit(layer,p))return;
+    const blur=currentBlur(layer);
+    if(blur.mode!=='brush'&&(!quick||blur.whole>0)){
+      if(quick)notify('Switch to Brush before adding rectangles to a whole-image blur.');
+      return;
+    }
+    if(!quick){event.stopImmediatePropagation();event.preventDefault()}
+    const start=blurPoint(layer,event);
+    blurSettings.stroke={layer,page:batch.current,quick,region:quick||blurSettings.brush==='region',pointer:event.pointerId,start,last:start,startX:event.clientX,startY:event.clientY,stroke:null,started:false,previewStrokes:[]};
+    canvas.setPointerCapture(event.pointerId);
+  },true);
   canvas.addEventListener('pointermove',event=>{const active=blurSettings.stroke;if(!active||active.pointer!==event.pointerId)return;event.stopImmediatePropagation();if(active.region){drawRectanglePreview(active,rectangleEnd(active,event));return}if(!active.started&&Math.hypot(event.clientX-active.startX,event.clientY-active.startY)<2)return;const layer=active.layer,crop=AbkLayerEditor.cropOf(layer),size=blurSettings.size*crop.w,next=blurPoint(layer,event);if(!active.started){captureBlur(layer);remember();active.started=true}if(!active.stroke||active.stroke.size!==size||active.stroke.strength!==blurSettings.strength||active.stroke.erase!==(blurSettings.brush==='erase')){const blur=currentBlur(layer),stroke={erase:blurSettings.brush==='erase',size,strength:blurSettings.strength,points:[active.last]};layer.blur={...blur,strokes:[...(blur.strokes||[]),stroke]};active.stroke=stroke;active.previewStrokes.push(stroke)}active.stroke.points.push(next);active.last=next;draw(ctx,false);drawBrushPreview(active)},true);
   document.addEventListener('wheel',event=>{if(!blurSettings.stroke||blurSettings.stroke.region||blurPanel.hidden)return;event.preventDefault();const step=event.deltaMode===0?Math.max(1,Math.min(10,Math.ceil(Math.abs(event.deltaY)/40))):2;blurSettings.size=Math.max(1,Math.min(100,blurSettings.size+(event.deltaY<0?step:-step)));blurPanel.querySelector('[data-size]').value=blurSettings.size;blurPanel.querySelector('[data-size-value]').textContent=blurSettings.size;refreshBrushCursor()},{passive:false});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,event=>{
     const active=blurSettings.stroke;if(!active||active.pointer!==event.pointerId)return;
     event.stopImmediatePropagation();blurSettings.stroke=null;const layer=active.layer;
-    if(type==='pointerup'&&selected()===layer&&!layer.locked&&layer.visible){
+    const sameTarget=active.quick?active.page===batch.current&&state.layers.includes(layer):selected()===layer;
+    if(type==='pointerup'&&sameTarget&&!layer.locked&&layer.visible){
       if(active.region){
         const end=rectangleEnd(active,event),a=active.start;
-        if(Math.abs(end.x-a.x)>0&&Math.abs(end.y-a.y)>0)appendBlurStroke(layer,{shape:'rectangle',erase:false,strength:blurSettings.strength,points:[a,end]});
+        if(Math.abs(end.x-a.x)>0&&Math.abs(end.y-a.y)>0)appendBlurStroke(layer,{shape:'rectangle',erase:false,strength:blurSettings.strength,points:[a,end]},active.quick);
       }else if(!active.started){
         appendBlurStroke(layer,{erase:blurSettings.brush==='erase',size:blurSettings.size*AbkLayerEditor.cropOf(layer).w,strength:blurSettings.strength,points:[active.start]});
       }

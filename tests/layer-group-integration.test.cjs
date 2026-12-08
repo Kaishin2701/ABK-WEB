@@ -96,6 +96,41 @@ test('Pages converts vertical wheel motion to horizontal scrolling only when it 
   Object.assign(strip,{scrollWidth:400,scrollLeft:0});assert.equal(wheel(120),false);
 });
 
+test('Hold B commits consecutive rectangular drags across image layers without opening the Blur panel',async()=>{
+  const {byId,nodes,save,openProject,key,keyUp}=editor();
+  const image=(id,x)=>({id,type:'image',src:'data:image/png;base64,AAAA',x,y:500,w:300,h:200,angle:0,visible:true,opacity:1});
+  await openProject({version:1,layers:[image('left',250),image('right',750)]});
+  const canvas=byId('stage').children[0];
+  const at=(type,clientX,clientY)=>canvas.emit(type,{clientX,clientY});
+  key('b');
+  at('pointerdown',200,450);at('pointermove',270,500);at('pointerup',270,500);
+  key('b',{repeat:true});
+  at('pointerdown',700,460);at('pointerup',800,540);
+  at('pointerdown',230,505);at('pointerup',290,560);
+  keyUp('b');
+  assert.equal(nodes.find(n=>n.className==='blur-panel').hidden,true);
+  const result=await save();
+  assert.deepEqual(result.layers.map(l=>l.blur.strokes.map(s=>s.shape)),[['rectangle','rectangle'],['rectangle']]);
+  assert.deepEqual(result.layers.map(l=>[l.x,l.y]),[[250,500],[750,500]]);
+  await byId('undo').click();
+  assert.deepEqual((await save()).layers.map(l=>l.blur.strokes.length),[1,1]);
+});
+
+test('Hold B ignores typing and cancels unfinished rectangles on release or lost focus',async()=>{
+  const {byId,save,openProject,key,keyUp,blurWindow}=editor();
+  await openProject({version:1,layers:[{id:'image',type:'image',src:'data:image/png;base64,AAAA',x:500,y:500,w:300,h:200,angle:0,visible:true,opacity:1}]});
+  const canvas=byId('stage').children[0];
+  const at=(type,clientX,clientY)=>canvas.emit(type,{clientX,clientY});
+  const drag=()=>{at('pointerdown',450,450);at('pointermove',550,550);at('pointerup',550,550)};
+  key('b',{target:{closest:()=>true}});at('pointerdown',500,500);at('pointerup',500,500);keyUp('b');
+  assert.equal((await save()).layers[0].blur,undefined);
+  key('b');at('pointerdown',450,450);at('pointermove',550,550);keyUp('b');at('pointerup',550,550);
+  key('b');at('pointerdown',450,450);at('pointermove',550,550);blurWindow();at('pointerup',550,550);
+  assert.equal((await save()).layers[0].blur,undefined);
+  key('b');drag();keyUp('b');
+  assert.equal((await save()).layers[0].blur.strokes.length,1);
+});
+
 test('Quick Edit centres a single image in Kit mode after trimming transparent margins',async()=>{
   const {byId,nodes,save}=editor();
   const image={id:'shirt',type:'image',src:'data:image/png;base64,AAAA',x:200,y:250,w:100,h:100,angle:25,visible:true,opacity:1};
@@ -118,7 +153,8 @@ function editor(){
     append(...items){this.children.push(...items)}
     prepend(...items){this.children.unshift(...items)}
     replaceChildren(...items){this.children=items}
-    before(){} after(){} remove(){} insertBefore(){} focus(){} select(){} setPointerCapture(){} setCustomValidity(){}
+    before(){} after(){} remove(){} insertBefore(){} focus(){} select(){} setCustomValidity(){}
+    setPointerCapture(pointer){this.pointer=pointer} hasPointerCapture(pointer){return this.pointer===pointer} releasePointerCapture(){this.pointer=null}
     showModal(){this.open=true} close(){this.open=false}
     querySelector(selector){if(selector==='dialog[open]')return null;if(!this.queries.has(selector))this.queries.set(selector,new Node());return this.queries.get(selector)}
     querySelectorAll(selector){return this.children.filter(node=>selector.split(',').includes('.'+node.className))}
@@ -134,14 +170,14 @@ function editor(){
   const document=new Node(),nodes=[];
   document.body=new Node();document.getElementById=id=>document.querySelector('#'+id);
   document.createElement=tag=>{const el=new Node(tag);nodes.push(el);return el};
-  const sandbox={document,innerWidth:1200,innerHeight:1000,window:{innerWidth:1200,innerHeight:1000,scrollY:0},setTimeout(){},clearTimeout(){},Blob,URL:{createObjectURL(blob){downloads.push(blob);return 'blob:test'}},AbkLayerGroup:require(path.join(root,'layer-group.js')),AbkLayerEditor:require(path.join(root,'layer-editor.js')),AbkImageExportNames:require(path.join(root,'export-names.js'))};
+  const sandbox={document,innerWidth:1200,innerHeight:1000,window:Object.assign(new Node(),{innerWidth:1200,innerHeight:1000,scrollY:0}),setTimeout(){},clearTimeout(){},Blob,URL:{createObjectURL(blob){downloads.push(blob);return 'blob:test'}},AbkLayerGroup:require(path.join(root,'layer-group.js')),AbkLayerEditor:require(path.join(root,'layer-editor.js')),AbkImageExportNames:require(path.join(root,'export-names.js'))};
   sandbox.Image=class{width=100;height=100;set src(_value){this.onload()}};
   vm.runInNewContext(fs.readFileSync(path.join(root,'abk-image-app.js'),'utf8'),sandbox);
   const byId=id=>document.getElementById(id), key=(key,mod={})=>document.emit('keydown',{key,...mod}),rows=()=>byId('layers').children;
   const saveProject=async(name)=>{byId('save').click();const dialog=nodes.find(n=>n.className==='modal save-project-dialog');if(name!==undefined)dialog.querySelector('input').value=name;dialog.querySelector('form').onsubmit({preventDefault(){}});return JSON.parse(await downloads.at(-1).text())};
   const save=async()=>{const data=await saveProject();return data.pages[data.activePage]};
   const openProject=async data=>{const input=nodes.find(n=>n.accept==='.json,application/json');input.files=[{text:async()=>JSON.stringify(data)}];await input.onchange()};
-  return {byId,key,rows,save,saveProject,openProject,nodes,downloads,filenames};
+  return {byId,key,keyUp:key=>document.emit('keyup',{key}),blurWindow:()=>sandbox.window.emit('blur'),rows,save,saveProject,openProject,nodes,downloads,filenames};
 }
 
 test('editor connects selection, shortcuts, context menu, drag, undo, project reopen and WebP export',async()=>{

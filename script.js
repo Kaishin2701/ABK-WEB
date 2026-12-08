@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.4.0',
+        version: '9.4.1',
         label: 'Current release',
+        title: 'Quick rectangular blur in ABK Image',
+        description: 'Hold B and drag on an image to blur a rectangle as soon as you release the mouse. Keep holding B to blur more regions without opening the Blur panel, then release B to return to normal editing. Each completed region can be undone separately.'
+    },
+    {
+        version: '9.4.0',
+        label: 'Previous release',
         title: 'Simpler Gift Pack creation for KFK and CFS',
         description: 'Create Description now offers one Gift Pack workflow per site, without a bundle type selector. KFK blocks names and generated descriptions containing Birthday. CFS adds the free sleeve badge line to Bundle Facts when at least one eligible item includes a confirmed badge, and omits it for Retro packs and packs without an eligible badge.'
     },
