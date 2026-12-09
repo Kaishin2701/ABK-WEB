@@ -6,7 +6,10 @@ const source = fs.readFileSync(path.join(__dirname, '../tools/abk-image/abk-imag
 const start = source.indexOf("  const batchDialog=$('backgroundBatchDialog')");
 const end = source.indexOf("  $('removeBg').onclick=", start);
 assert.ok(start >= 0 && end > start);
-const block = source.slice(start, end);
+const applyStart = source.indexOf('  function applyRemovedBackground(');
+const applyEnd = source.indexOf('  function openBackgroundCleanup(', applyStart);
+assert.ok(applyStart >= 0 && applyEnd > applyStart);
+const block = source.slice(applyStart, applyEnd) + source.slice(start, end);
 
 function createHarness() {
   const elements = {};
@@ -92,7 +95,9 @@ async function run(){
   await h.elements.bgBatchApply.onclick();
   assert.equal(first.src,'new-one');
   assert.equal(first.originalSrc,'one');
+  assert.equal(first.backgroundRemoved,true);
   assert.equal(second.src,'new-two');
+  assert.equal(second.backgroundRemoved,true);
   assert.equal(page.undo.length,1);
   assert.equal(page.redo.length,0);
   console.log('ABK Image batch background scheduling tests passed.');

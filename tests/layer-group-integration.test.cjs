@@ -131,6 +131,91 @@ test('Hold B ignores typing and cancels unfinished rectangles on release or lost
   assert.equal((await save()).layers[0].blur.strokes.length,1);
 });
 
+test('Hold R erases several rectangles on an unprocessed image without changing its source or AI status',async()=>{
+  const {byId,key,keyUp,saveProject,openProject,nodes}=editor(),src='data:image/png;base64,AAAA';
+  await openProject({version:1,layers:[
+    {id:'photo',type:'image',src,x:500,y:500,w:400,h:200,angle:0,visible:true,opacity:1}
+  ]});
+  const canvas=byId('stage').children[0],at=(type,clientX,clientY)=>canvas.emit(type,{clientX,clientY});
+  key('r');
+  at('pointerdown',400,450);at('pointermove',500,500);at('pointerup',500,500);
+  at('pointerdown',600,550);at('pointerup',500,500);
+  at('pointerdown',470,480);at('pointermove',490,490);keyUp('r');at('pointerup',490,490);
+  const saved=await saveProject(),layer=saved.pages[0].layers[0];
+  assert.equal(layer.src,src);
+  assert.equal(layer.backgroundRemoved,undefined);
+  assert.equal(layer.blur,undefined);
+  assert.deepEqual(layer.rectangleErasures,[[.25,.25,.5,.5],[.5,.5,.75,.75]]);
+  assert.ok(nodes.some(n=>n.clearedRects?.some(rect=>String(rect)==='25,25,25,25')));
+  assert.equal(nodes.find(n=>n.className==='image-effects-toolbar').children[1].textContent,'Remove Background AI');
+  await byId('undo').click();
+  assert.deepEqual((await saveProject()).pages[0].layers[0].rectangleErasures,[[.25,.25,.5,.5]]);
+  await openProject(saved);
+  assert.deepEqual((await saveProject()).pages[0].layers[0].rectangleErasures,layer.rectangleErasures);
+});
+
+test('Background cleanup previews erase and restore, then saves only on Apply and supports Undo',async()=>{
+  const {byId,nodes,save,openProject}=editor();
+  const src='data:image/png;base64,AAAA';
+  await openProject({version:1,selected:'photo',layers:[
+    {id:'photo',type:'image',src,originalSrc:'data:image/png;base64,BBBB',x:500,y:500,w:300,h:200,angle:15,visible:true,opacity:1}
+  ]});
+  const tool=nodes.find(n=>n.className==='image-effects-toolbar').children.find(n=>n.textContent==='Background Cleanup');
+  const canvas=byId('cleanupCanvas'),dialog=byId('cleanupDialog'),apply=byId('cleanupApply');
+  byId('cleanupSize').value='24';
+  const paint=()=>{
+    canvas.emit('pointerdown',{clientX:400,clientY:400});
+    canvas.emit('pointermove',{clientX:510,clientY:490});
+    canvas.emit('pointerup',{clientX:515,clientY:500});
+  };
+  tool.click();
+  assert.equal(dialog.open,true);
+  assert.equal(apply.disabled,true);
+  canvas.canvasOps.length=0;
+  paint();
+  assert.deepEqual(canvas.canvasOps,['clip','clearRect','clip','clearRect','clip','clearRect']);
+  byId('cleanupRestore').click();
+  canvas.canvasOps.length=0;
+  paint();
+  assert.deepEqual(canvas.canvasOps,['clip','clearRect','drawImage','clip','clearRect','drawImage','clip','clearRect','drawImage']);
+  byId('cleanupCancel').click();
+  assert.equal((await save()).layers[0].src,src);
+  tool.click();paint();await apply.click();
+  const edited=(await save()).layers[0];
+  assert.equal(dialog.open,false);
+  assert.equal(edited.src,'data:image/png;base64,CCCC');
+  assert.equal(edited.originalSrc,'data:image/png;base64,BBBB');
+  assert.deepEqual([edited.x,edited.y,edited.w,edited.h,edited.angle],[500,500,300,200,15]);
+  await byId('undo').click();
+  assert.equal((await save()).layers[0].src,src);
+});
+
+test('The single background button switches after AI succeeds, follows selection, and resets on Undo or restore',async()=>{
+  const {byId,nodes,workers,openProject,saveProject,rows}=editor();
+  const layer=(id)=>({id,name:id,type:'image',src:'data:image/png;base64,AAAA',x:500,y:500,w:300,h:200,angle:0,visible:true,opacity:1});
+  await openProject({version:2,activePage:0,pages:[{name:'Test',selected:'first',layers:[layer('first'),layer('second')]}]});
+  const toolbar=nodes.find(n=>n.className==='image-effects-toolbar'),button=toolbar.children[1];
+  assert.equal(toolbar.children.length,2);
+  assert.equal(button.textContent,'Remove Background AI');
+  button.click();await new Promise(setImmediate);
+  assert.equal(button.disabled,true);
+  assert.equal(workers[0].request.type,'remove');
+  await workers[0].onmessage({data:{type:'result',width:10,height:10,pixels:new ArrayBuffer(400)}});
+  assert.equal(button.textContent,'Background Cleanup');
+  assert.equal(button.disabled,false);
+  rows()[0].click();assert.equal(button.textContent,'Remove Background AI');
+  rows()[1].click();assert.equal(button.textContent,'Background Cleanup');
+  const saved=await saveProject();
+  assert.equal(saved.pages[0].layers[0].backgroundRemoved,true);
+  await byId('undo').click();
+  assert.equal(button.textContent,'Remove Background AI');
+  await openProject(saved);
+  assert.equal(button.textContent,'Background Cleanup');
+  byId('properties').children.find(n=>n.textContent==='Restore original image').click();
+  await new Promise(setImmediate);
+  assert.equal(button.textContent,'Remove Background AI');
+});
+
 test('Quick Edit centres a single image in Kit mode after trimming transparent margins',async()=>{
   const {byId,nodes,save}=editor();
   const image={id:'shirt',type:'image',src:'data:image/png;base64,AAAA',x:200,y:250,w:100,h:100,angle:25,visible:true,opacity:1};
@@ -146,7 +231,7 @@ test('Quick Edit centres a single image in Kit mode after trimming transparent m
 });
 
 function editor(){
-  const downloads=[],filenames=[];
+  const downloads=[],filenames=[],workers=[];
   class Node {
     constructor(tag='div'){this.tag=tag;this.children=[];this.style={setProperty(){}};this.classList={add(){},remove(){},toggle(){}};this.listeners={};this.queries=new Map();this.dataset={};this.hidden=false;this.value=''}
     setAttribute(){}
@@ -162,7 +247,8 @@ function editor(){
     removeEventListener(){}
     getBoundingClientRect(){return {left:0,top:0,right:1000,bottom:1000,width:1000,height:1000}}
     reportValidity(){return true}
-    getContext(){return new Proxy({getImageData(_x,_y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let y=20;y<80;y++)for(let x=10;x<90;x++)data[(y*w+x)*4+3]=255;return {data}}},{get:(obj,key)=>obj[key]??(()=>{})})}
+    getContext(){const node=this;node.canvasOps=[];node.clearedRects=[];return new Proxy({getImageData(_x,_y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let y=20;y<80;y++)for(let x=10;x<90;x++)data[(y*w+x)*4+3]=255;return {data}}},{get:(obj,key)=>obj[key]??((...args)=>{if(['clip','clearRect','drawImage'].includes(key))node.canvasOps.push(key);if(key==='clearRect')node.clearedRects.push(args)})})}
+    toDataURL(){return 'data:image/png;base64,CCCC'}
     toBlob(cb){cb(new Blob(['image'],{type:'image/webp'}))}
     emit(type,args={}){let stop=false;const event={button:0,pointerId:1,target:this,preventDefault(){},stopPropagation(){},stopImmediatePropagation(){stop=true},...args};for(const {fn} of [...(this.listeners[type]??[])].sort((a,b)=>b.capture-a.capture)){if(stop)break;fn(event)}if(!stop)return this['on'+type]?.(event)}
     click(){if(this.tag==='a'&&this.download)filenames.push(this.download);return this.emit('click')}
@@ -171,13 +257,15 @@ function editor(){
   document.body=new Node();document.getElementById=id=>document.querySelector('#'+id);
   document.createElement=tag=>{const el=new Node(tag);nodes.push(el);return el};
   const sandbox={document,innerWidth:1200,innerHeight:1000,window:Object.assign(new Node(),{innerWidth:1200,innerHeight:1000,scrollY:0}),setTimeout(){},clearTimeout(){},Blob,URL:{createObjectURL(blob){downloads.push(blob);return 'blob:test'}},AbkLayerGroup:require(path.join(root,'layer-group.js')),AbkLayerEditor:require(path.join(root,'layer-editor.js')),AbkImageExportNames:require(path.join(root,'export-names.js'))};
+  Object.assign(sandbox,{ArrayBuffer,ImageData:class{},AbkBackgroundModels:{isReady:async()=>true},
+    Worker:class{constructor(){workers.push(this)} postMessage(message){this.request=message} terminate(){}}});
   sandbox.Image=class{width=100;height=100;set src(_value){this.onload()}};
   vm.runInNewContext(fs.readFileSync(path.join(root,'abk-image-app.js'),'utf8'),sandbox);
   const byId=id=>document.getElementById(id), key=(key,mod={})=>document.emit('keydown',{key,...mod}),rows=()=>byId('layers').children;
   const saveProject=async(name)=>{byId('save').click();const dialog=nodes.find(n=>n.className==='modal save-project-dialog');if(name!==undefined)dialog.querySelector('input').value=name;dialog.querySelector('form').onsubmit({preventDefault(){}});return JSON.parse(await downloads.at(-1).text())};
   const save=async()=>{const data=await saveProject();return data.pages[data.activePage]};
   const openProject=async data=>{const input=nodes.find(n=>n.accept==='.json,application/json');input.files=[{text:async()=>JSON.stringify(data)}];await input.onchange()};
-  return {byId,key,keyUp:key=>document.emit('keyup',{key}),blurWindow:()=>sandbox.window.emit('blur'),rows,save,saveProject,openProject,nodes,downloads,filenames};
+  return {byId,key,keyUp:key=>document.emit('keyup',{key}),blurWindow:()=>sandbox.window.emit('blur'),rows,save,saveProject,openProject,nodes,downloads,filenames,workers};
 }
 
 test('editor connects selection, shortcuts, context menu, drag, undo, project reopen and WebP export',async()=>{

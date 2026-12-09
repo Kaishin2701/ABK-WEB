@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.4.1',
+        version: '9.4.2',
         label: 'Current release',
+        title: 'Manual background cleanup in ABK Image',
+        description: 'After AI background removal, the same button opens Background Cleanup with an adjustable erase brush and a restore brush. Hold R and drag to erase rectangular regions on any unlocked image layer, even before running AI. Each completed rectangle can be undone separately.'
+    },
+    {
+        version: '9.4.1',
+        label: 'Previous release',
         title: 'Quick rectangular blur in ABK Image',
         description: 'Hold B and drag on an image to blur a rectangle as soon as you release the mouse. Keep holding B to blur more regions without opening the Blur panel, then release B to return to normal editing. Each completed region can be undone separately.'
     },

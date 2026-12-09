@@ -54,8 +54,26 @@
     }target.restore();
   }
   const blurCache=new WeakMap();
+  const rectangleEraseCache=new WeakMap(),maxRectangleErasures=1000;
+  function clearRectangleErasures(context,rects,width,height){
+    for(const [left,top,right,bottom] of rects||[]){
+      context.clearRect(left*width,top*height,(right-left)*width,(bottom-top)*height);
+    }
+  }
+  function imageWithEdits(layer){
+    const image=imageWithBlur(layer),rects=layer.rectangleErasures;
+    if(!rects?.length)return image;
+    const cached=rectangleEraseCache.get(layer);
+    if(cached?.image===image&&cached.rects===rects)return cached.canvas;
+    const scale=Math.min(1,2048/Math.max(image.width,image.height)),output=document.createElement('canvas');
+    output.width=Math.max(1,Math.round(image.width*scale));output.height=Math.max(1,Math.round(image.height*scale));
+    const context=output.getContext('2d');context.drawImage(image,0,0,output.width,output.height);
+    clearRectangleErasures(context,rects,output.width,output.height);
+    rectangleEraseCache.set(layer,{image,rects,canvas:output});
+    return output;
+  }
   function imageWithBlur(layer){const blur=layer.blur;if(!blur||(!blur.whole&&!blur.strokes?.length))return layer.image;const key=JSON.stringify(blur),cached=blurCache.get(layer);if(cached&&cached.key===key&&cached.image===layer.image)return cached.canvas;const scale=Math.min(1,1024/Math.max(layer.image.width,layer.image.height)),w=Math.max(1,Math.round(layer.image.width*scale)),h=Math.max(1,Math.round(layer.image.height*scale));const output=document.createElement('canvas');output.width=w;output.height=h;const out=output.getContext('2d');out.drawImage(layer.image,0,0,w,h);function blurred(radius){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.filter=`blur(${radius}px)`;x.drawImage(layer.image,0,0,w,h);return c}if(blur.mode==='whole'&&blur.whole>0){out.clearRect(0,0,w,h);out.drawImage(blurred(Math.max(0.1,blur.whole/100*25*w/1000)),0,0)}else if(blur.mode==='brush'&&blur.strokes?.length){const mask=document.createElement('canvas');mask.width=w;mask.height=h;const m=mask.getContext('2d');for(const stroke of blur.strokes){if(!stroke.points?.length)continue;m.save();m.globalCompositeOperation=stroke.erase?'destination-out':'source-over';m.globalAlpha=stroke.erase?1:stroke.strength/100;m.strokeStyle='#fff';m.fillStyle='#fff';m.lineWidth=Math.max(1,stroke.size/100*w);m.lineCap='round';m.lineJoin='round';m.beginPath();const first=stroke.points[0];if(stroke.shape==='rectangle'&&stroke.points.length===2){const [a,b]=stroke.points;m.fillRect(Math.min(a.x,b.x)*w,Math.min(a.y,b.y)*h,Math.abs(b.x-a.x)*w,Math.abs(b.y-a.y)*h);m.restore();continue}m.moveTo(first.x*w,first.y*h);for(const p of stroke.points.slice(1))m.lineTo(p.x*w,p.y*h);if(stroke.points.length===1){m.arc(first.x*w,first.y*h,m.lineWidth/2,0,Math.PI*2);m.fill()}else m.stroke();m.restore()}const overlay=blurred(Math.max(1,18*w/1000)),o=overlay.getContext('2d');o.globalCompositeOperation='destination-in';o.drawImage(mask,0,0);out.drawImage(overlay,0,0)}blurCache.set(layer,{key,image:layer.image,canvas:output});return output}
-  function draw(target,showSelection=false,layers=state.layers){target.clearRect(0,0,S,S);target.fillStyle='#ffffff';target.fillRect(0,0,S,S);for(const l of [...layers.filter(item=>item.type!=='watermark'&&item.type!=='information'),...layers.filter(item=>item.type==='information'),...layers.filter(item=>item.type==='watermark')]){if(!l.visible)continue;if(l.type==='information'){drawInformationBox(target,l);continue}target.save();target.translate(l.type==='watermark'?500:l.x,l.type==='watermark'?500:l.y);target.rotate((l.type==='watermark'?0:l.angle)*Math.PI/180);target.globalAlpha=l.opacity;if(l.image){const img=imageWithBlur(l),crop=l.type==='watermark'?{x:0,y:0,w:1,h:1}:AbkLayerEditor.cropOf(l);target.drawImage(img,crop.x*img.width,crop.y*img.height,crop.w*img.width,crop.h*img.height,l.type==='watermark'?-500:-l.w/2,l.type==='watermark'?-500:-l.h/2,l.type==='watermark'?1000:l.w,l.type==='watermark'?1000:l.h)}else{if(l.background!=='transparent'){target.fillStyle=l.background;target.fillRect(-l.w/2,-l.h/2,l.w,l.h)}target.fillStyle=l.color;target.font=`bold ${l.fontSize}px Arial`;target.textAlign='center';target.textBaseline='middle';target.fillText(l.text,0,0,Math.max(1,l.w-20))}target.restore()}}
+  function draw(target,showSelection=false,layers=state.layers){target.clearRect(0,0,S,S);target.fillStyle='#ffffff';target.fillRect(0,0,S,S);for(const l of [...layers.filter(item=>item.type!=='watermark'&&item.type!=='information'),...layers.filter(item=>item.type==='information'),...layers.filter(item=>item.type==='watermark')]){if(!l.visible)continue;if(l.type==='information'){drawInformationBox(target,l);continue}target.save();target.translate(l.type==='watermark'?500:l.x,l.type==='watermark'?500:l.y);target.rotate((l.type==='watermark'?0:l.angle)*Math.PI/180);target.globalAlpha=l.opacity;if(l.image){const img=imageWithEdits(l),crop=l.type==='watermark'?{x:0,y:0,w:1,h:1}:AbkLayerEditor.cropOf(l);target.drawImage(img,crop.x*img.width,crop.y*img.height,crop.w*img.width,crop.h*img.height,l.type==='watermark'?-500:-l.w/2,l.type==='watermark'?-500:-l.h/2,l.type==='watermark'?1000:l.w,l.type==='watermark'?1000:l.h)}else{if(l.background!=='transparent'){target.fillStyle=l.background;target.fillRect(-l.w/2,-l.h/2,l.w,l.h)}target.fillStyle=l.color;target.font=`bold ${l.fontSize}px Arial`;target.textAlign='center';target.textBaseline='middle';target.fillText(l.text,0,0,Math.max(1,l.w-20))}target.restore()}}
   function button(label,title,action){const b=document.createElement('button');b.type='button';b.textContent=label;b.title=title;b.addEventListener('click',e=>{e.stopPropagation();action()});return b}
   let draggedLayerId=null;
   function renderLayers(){const active=new Set(members());layerList.replaceChildren();$('layerCount').textContent=`${state.layers.length} layer${state.layers.length===1?'':'s'}`;for(const l of [...state.layers].reverse()){if(l.type==='information'){const row=document.createElement('div');row.className='layer'+(active.has(l)?' selected':'');const select=button('Information box','Edit information box',()=>{state.selected=l.id;render()});const remove=button('Remove','Remove information box',()=>{remember();state.layers=state.layers.filter(item=>item!==l);state.selected=null;render()});row.append(select,remove);layerList.append(row);continue}if(l.type==='watermark'){const row=document.createElement('div');row.className='layer';const label=document.createElement('strong');label.textContent='Watermark';const remove=button('Remove','Remove watermark',()=>openWatermarkDialog(true));row.append(label,remove);layerList.append(row);continue}const row=document.createElement('div');row.className='layer'+(active.has(l)?' selected':'');row.tabIndex=0;row.draggable=!l.locked&&!l.groupId;row.setAttribute('role','button');row.setAttribute('aria-label',`Select ${l.name}; drag to reorder`);row.setAttribute('aria-pressed',String(active.has(l)));row.onclick=e=>{selectLayer(l,e.shiftKey);render()};row.oncontextmenu=e=>openLayerMenu(e,l);row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.click()}};row.addEventListener('dragstart',e=>{if(l.locked||l.groupId){e.preventDefault();return}draggedLayerId=l.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',l.id);row.classList.add('dragging')});row.addEventListener('dragend',()=>{draggedLayerId=null;layerList.querySelectorAll('.layer').forEach(el=>el.classList.remove('dragging','drop-before','drop-after'))});row.addEventListener('dragover',e=>{if(!draggedLayerId||draggedLayerId===l.id)return;e.preventDefault();e.dataTransfer.dropEffect='move';const before=e.clientY<row.getBoundingClientRect().top+row.getBoundingClientRect().height/2;row.classList.toggle('drop-before',before);row.classList.toggle('drop-after',!before)});row.addEventListener('dragleave',()=>row.classList.remove('drop-before','drop-after'));row.addEventListener('drop',e=>{if(!draggedLayerId)return;e.preventDefault();const before=e.clientY<row.getBoundingClientRect().top+row.getBoundingClientRect().height/2;reorderByDrop(draggedLayerId,l.id,before);draggedLayerId=null});const thumb=document.createElement('div');thumb.className='thumb';thumb.textContent=l.type==='text'?'T':'▧';const desc=document.createElement('div'),name=document.createElement('strong'),type=document.createElement('small');name.textContent=l.name;type.textContent=(l.locked?'Locked':l.type)+(l.groupId?' · Group '+state.layers.filter(x=>x.groupId===l.groupId).length:'');desc.append(name,type);const actions=document.createElement('div');actions.className='layer-actions';actions.append(button(l.visible?'◉':'○','Show or hide',()=>{remember();l.visible=!l.visible;render()}),button(l.locked?'🔒':'♢','Lock or unlock',()=>{remember();l.locked=!l.locked;render()}));row.append(thumb,desc,actions);layerList.append(row)}if(!state.layers.length){const p=document.createElement('p');p.className='muted';p.textContent='Add an image or text to start.';layerList.append(p)}}
@@ -235,6 +253,10 @@
         ids.add(entry.id);
         const {image:ignored,...layer}=entry;
         for(const src of [layer.src,layer.originalSrc])if(src!=null&&(typeof src!=='string'||!/^data:image\/(png|jpeg|webp);base64,/i.test(src)))throw Error('Invalid image source');
+        const rects=layer.rectangleErasures;
+        if(rects!==undefined&&(layer.type!=='image'||!Array.isArray(rects)||rects.length>maxRectangleErasures||
+            rects.some(rect=>!Array.isArray(rect)||rect.length!==4||!rect.every(n=>Number.isFinite(n)&&n>=0&&n<=1)||
+              rect[2]<=rect[0]||rect[3]<=rect[1])))throw Error('Invalid rectangle erasure');
         if(layer.src)layer.image=await loadImage(layer.src);return layer;
       }));
       pages.push({name:typeof record.name==='string'?record.name:`Page ${index+1}`,renameTemplate:typeof record.renameTemplate==='string'?record.renameTemplate:undefined,
@@ -383,11 +405,13 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
   const blurTool=button('','Blur an image layer',()=>{blurEdits.clear();blurPanel.hidden=false;document.querySelector('aside.left').classList.add('blur-editing');blurTool.classList.add('active');updateBlurPanel()});blurTool.className='tool';const blurIcon=document.createElement('span');blurIcon.className='icon';blurIcon.textContent='◌';const blurLabel=document.createElement('span');blurLabel.className='tool-label';blurLabel.textContent='Blur';blurTool.append(blurIcon,blurLabel);$('removeBg').before(blurTool);
   const effectsToolbar=document.createElement('div');effectsToolbar.id='image-effects-toolbar';effectsToolbar.className='image-effects-toolbar';effectsToolbar.hidden=true;effectsToolbar.setAttribute('role','toolbar');effectsToolbar.setAttribute('aria-label','Selected image tools');
   const effectsBlur=button('◌  Blur','Blur selected image',()=>blurTool.click());
-  const effectsRemove=button('✦  Remove background','Remove background from the selected image',()=>quickRemoveBackground());
+  const effectsRemove=button('Remove Background AI','Remove background from the selected image',()=>{
+    if(didRemoveBackground(selected()))openBackgroundCleanup();else quickRemoveBackground();
+  });
   effectsToolbar.append(effectsBlur,effectsRemove);document.querySelector('.workspace-bar .spacer').before(effectsToolbar);
   const blurPanel=document.createElement('section');blurPanel.className='blur-panel';blurPanel.hidden=true;blurPanel.setAttribute('aria-label','Blur controls');blurPanel.innerHTML='<h3>Blur</h3><p class="muted" data-blur-status>Select an unlocked image layer.</p><div data-blur-controls hidden><div class="blur-actions"><button type="button" data-mode="brush">Brush</button><button type="button" data-mode="whole">Whole image</button></div><div data-brush-settings><div class="blur-actions"><button type="button" data-brush="paint">Round brush</button><button type="button" data-brush="region" title="Drag a rectangle; hold Shift for a square">Rectangle</button><button type="button" data-brush="erase">Erase</button></div><label data-brush-size>Brush size <output data-size-value>20</output><input type="range" min="1" max="100" value="20" data-size></label><label>Strength <output data-strength-value>25</output><input type="range" min="1" max="100" value="25" data-strength></label></div><label data-whole-settings hidden>Blur intensity <output data-whole-value>0</output><input type="range" min="0" max="100" value="0" data-whole></label><button class="blur-reset" type="button" data-reset>Remove blur</button></div><div class="blur-actions blur-footer"><button type="button" data-cancel-blur>Cancel</button><button type="button" data-save-blur>Save</button></div>';
   document.querySelector('aside.left').append(blurPanel);const blurSettings={brush:'paint',size:10,strength:100,stroke:null};
-  let quickBlurHeld=false;
+  let quickRectangleKey=null;
   effectsBlur.title='Blur selected image · Hold B and drag to blur rectangles';
   blurTool.title='Hold B and drag to blur rectangles';
   blurPanel.querySelector('[data-size]').value=blurSettings.size;blurPanel.querySelector('[data-size-value]').textContent=blurSettings.size;blurPanel.querySelector('[data-strength]').value=blurSettings.strength;blurPanel.querySelector('[data-strength-value]').textContent=blurSettings.strength;
@@ -405,10 +429,10 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
   const brushCursor=document.createElement('div');brushCursor.className='blur-cursor';brushCursor.hidden=true;brushCursor.setAttribute('aria-hidden','true');stage.append(brushCursor);let brushPointer=null;
   const brushPreview=document.createElement('canvas');brushPreview.width=brushPreview.height=S;brushPreview.className='blur-stroke-preview';brushPreview.setAttribute('aria-hidden','true');stage.append(brushPreview);const brushPreviewContext=brushPreview.getContext('2d');
   function drawBrushPreview(active){const c=brushPreviewContext;c.clearRect(0,0,S,S);if(!active?.started)return;const l=active.layer,crop=AbkLayerEditor.cropOf(l);c.save();c.translate(l.x,l.y);c.rotate(l.angle*Math.PI/180);c.beginPath();c.rect(-l.w/2,-l.h/2,l.w,l.h);c.clip();c.strokeStyle='rgba(0,239,135,.48)';c.shadowColor='rgba(0,239,135,.7)';c.lineCap='round';c.lineJoin='round';for(const stroke of active.previewStrokes){if(stroke.points.length<2)continue;c.lineWidth=l.w*stroke.size/(100*crop.w);c.shadowBlur=Math.min(28,c.lineWidth*.2);c.beginPath();stroke.points.forEach((p,i)=>{const x=((p.x-crop.x)/crop.w-.5)*l.w,y=((p.y-crop.y)/crop.h-.5)*l.h;if(i)c.lineTo(x,y);else c.moveTo(x,y)});c.stroke()}c.restore()}
-  function refreshBrushCursor(){const layer=selected(),visible=!quickBlurHeld&&blurSettings.brush!=='region'&&!!brushPointer&&!blurPanel.hidden&&!!layer?.image&&!layer.locked&&layer.visible&&currentBlur(layer).mode==='brush'&&(!!blurSettings.stroke||hit(layer,point(brushPointer)));brushCursor.hidden=!visible;canvas.classList.toggle('blur-cursor-visible',visible);if(!visible)return;const rect=canvas.getBoundingClientRect(),stageRect=stage.getBoundingClientRect(),diameter=layer.w*blurSettings.size/100*rect.width/S;brushCursor.style.width=`${diameter}px`;brushCursor.style.height=`${diameter}px`;brushCursor.style.left=`${brushPointer.clientX-stageRect.left}px`;brushCursor.style.top=`${brushPointer.clientY-stageRect.top}px`}
-  function exitQuickBlur(){
-    if(!quickBlurHeld)return;
-    quickBlurHeld=false;stage.classList.remove('quick-rectangle-blur');
+  function refreshBrushCursor(){const layer=selected(),visible=!quickRectangleKey&&blurSettings.brush!=='region'&&!!brushPointer&&!blurPanel.hidden&&!!layer?.image&&!layer.locked&&layer.visible&&currentBlur(layer).mode==='brush'&&(!!blurSettings.stroke||hit(layer,point(brushPointer)));brushCursor.hidden=!visible;canvas.classList.toggle('blur-cursor-visible',visible);if(!visible)return;const rect=canvas.getBoundingClientRect(),stageRect=stage.getBoundingClientRect(),diameter=layer.w*blurSettings.size/100*rect.width/S;brushCursor.style.width=`${diameter}px`;brushCursor.style.height=`${diameter}px`;brushCursor.style.left=`${brushPointer.clientX-stageRect.left}px`;brushCursor.style.top=`${brushPointer.clientY-stageRect.top}px`}
+  function exitQuickRectangle(){
+    if(!quickRectangleKey)return;
+    quickRectangleKey=null;stage.classList.remove('quick-rectangle-mode');
     const active=blurSettings.stroke;
     if(active?.quick){
       blurSettings.stroke=null;drawBrushPreview(null);
@@ -417,15 +441,16 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
     refreshBrushCursor();
   }
   document.addEventListener('keydown',event=>{
-    if(quickBlurHeld&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();exitQuickBlur();return}
-    if(event.key?.toLowerCase()!=='b'||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
+    if(quickRectangleKey&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();exitQuickRectangle();return}
+    const key=event.key?.toLowerCase();
+    if((key!=='b'&&key!=='r')||quickRectangleKey||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
         isEditing(event.target)||modalOpen()||batch.busy||quickBackgroundJob?.running||
         blurSettings.stroke||state.drag||controlDrag||groupDrag)return;
-    event.preventDefault();quickBlurHeld=true;stage.classList.add('quick-rectangle-blur');refreshBrushCursor();
+    event.preventDefault();quickRectangleKey=key;stage.classList.add('quick-rectangle-mode');refreshBrushCursor();
   });
-  document.addEventListener('keyup',event=>{if(event.key?.toLowerCase()==='b')exitQuickBlur()});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)exitQuickBlur()});
-  window.addEventListener('blur',exitQuickBlur);
+  document.addEventListener('keyup',event=>{if(event.key?.toLowerCase()===quickRectangleKey)exitQuickRectangle()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)exitQuickRectangle()});
+  window.addEventListener('blur',exitQuickRectangle);
   canvas.addEventListener('pointermove',event=>{brushPointer={clientX:event.clientX,clientY:event.clientY};refreshBrushCursor()},true);
   canvas.addEventListener('pointerenter',event=>{brushPointer={clientX:event.clientX,clientY:event.clientY};refreshBrushCursor()});
   canvas.addEventListener('pointerleave',()=>{brushPointer=null;refreshBrushCursor()});
@@ -452,7 +477,17 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
     const l=active.layer,crop=AbkLayerEditor.cropOf(l),a=active.start,c=brushPreviewContext;
     const x=((Math.min(a.x,end.x)-crop.x)/crop.w-.5)*l.w,y=((Math.min(a.y,end.y)-crop.y)/crop.h-.5)*l.h;
     const w=Math.abs(end.x-a.x)*l.w/crop.w,h=Math.abs(end.y-a.y)*l.h/crop.h;
-    c.save();c.translate(l.x,l.y);c.rotate(l.angle*Math.PI/180);c.fillStyle='rgba(0,239,135,.28)';c.strokeStyle='#00ef87';c.lineWidth=2;c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h);c.restore();
+    c.save();c.translate(l.x,l.y);c.rotate(l.angle*Math.PI/180);
+    c.fillStyle=active.quick==='r'?'rgba(255,169,68,.25)':'rgba(0,239,135,.28)';
+    c.strokeStyle=active.quick==='r'?'#ffa944':'#00ef87';c.lineWidth=2;
+    c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h);c.restore();
+  }
+  function appendRectangleErasure(layer,a,b){
+    const rects=layer.rectangleErasures||[];
+    if(rects.length>=maxRectangleErasures){notify('This layer has reached its rectangle erasure limit.');return}
+    remember();
+    const clamp=n=>Math.max(0,Math.min(1,n));
+    layer.rectangleErasures=[...rects,[Math.min(a.x,b.x),Math.min(a.y,b.y),Math.max(a.x,b.x),Math.max(a.y,b.y)].map(clamp)];
   }
   function appendBlurStroke(layer,stroke,quick=false){
     if(!quick||!blurPanel.hidden)captureBlur(layer);
@@ -461,18 +496,18 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
   }
   canvas.addEventListener('pointerdown',event=>{
     if(event.button!==0)return;
-    const quick=quickBlurHeld,p=point(event),layer=quick&&blurPanel.hidden?canvasLayer(p):selected();
+    const quick=quickRectangleKey,p=point(event),layer=quick&&blurPanel.hidden?canvasLayer(p):selected();
     if(quick){event.stopImmediatePropagation();event.preventDefault()}
     if(blurSettings.stroke||batch.busy||modalOpen()||quickBackgroundJob?.running||
         (blurPanel.hidden&&!quick)||!layer?.image||layer.type!=='image'||layer.locked||!layer.visible||!hit(layer,p))return;
     const blur=currentBlur(layer);
-    if(blur.mode!=='brush'&&(!quick||blur.whole>0)){
+    if(quick!=='r'&&blur.mode!=='brush'&&(!quick||blur.whole>0)){
       if(quick)notify('Switch to Brush before adding rectangles to a whole-image blur.');
       return;
     }
     if(!quick){event.stopImmediatePropagation();event.preventDefault()}
     const start=blurPoint(layer,event);
-    blurSettings.stroke={layer,page:batch.current,quick,region:quick||blurSettings.brush==='region',pointer:event.pointerId,start,last:start,startX:event.clientX,startY:event.clientY,stroke:null,started:false,previewStrokes:[]};
+    blurSettings.stroke={layer,page:batch.current,quick,region:!!quick||blurSettings.brush==='region',pointer:event.pointerId,start,last:start,startX:event.clientX,startY:event.clientY,stroke:null,started:false,previewStrokes:[]};
     canvas.setPointerCapture(event.pointerId);
   },true);
   canvas.addEventListener('pointermove',event=>{const active=blurSettings.stroke;if(!active||active.pointer!==event.pointerId)return;event.stopImmediatePropagation();if(active.region){drawRectanglePreview(active,rectangleEnd(active,event));return}if(!active.started&&Math.hypot(event.clientX-active.startX,event.clientY-active.startY)<2)return;const layer=active.layer,crop=AbkLayerEditor.cropOf(layer),size=blurSettings.size*crop.w,next=blurPoint(layer,event);if(!active.started){captureBlur(layer);remember();active.started=true}if(!active.stroke||active.stroke.size!==size||active.stroke.strength!==blurSettings.strength||active.stroke.erase!==(blurSettings.brush==='erase')){const blur=currentBlur(layer),stroke={erase:blurSettings.brush==='erase',size,strength:blurSettings.strength,points:[active.last]};layer.blur={...blur,strokes:[...(blur.strokes||[]),stroke]};active.stroke=stroke;active.previewStrokes.push(stroke)}active.stroke.points.push(next);active.last=next;draw(ctx,false);drawBrushPreview(active)},true);
@@ -484,7 +519,10 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
     if(type==='pointerup'&&sameTarget&&!layer.locked&&layer.visible){
       if(active.region){
         const end=rectangleEnd(active,event),a=active.start;
-        if(Math.abs(end.x-a.x)>0&&Math.abs(end.y-a.y)>0)appendBlurStroke(layer,{shape:'rectangle',erase:false,strength:blurSettings.strength,points:[a,end]},active.quick);
+        if(Math.abs(end.x-a.x)>0&&Math.abs(end.y-a.y)>0){
+          if(active.quick==='r')appendRectangleErasure(layer,a,end);
+          else appendBlurStroke(layer,{shape:'rectangle',erase:false,strength:blurSettings.strength,points:[a,end]},active.quick);
+        }
       }else if(!active.started){
         appendBlurStroke(layer,{erase:blurSettings.brush==='erase',size:blurSettings.size*AbkLayerEditor.cropOf(layer).w,strength:blurSettings.strength,points:[active.start]});
       }
@@ -493,6 +531,128 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
   },true);
   const backgroundDialog=$('backgroundDialog');let backgroundJob=null,backgroundModel='u2net';
   let quickBackgroundJob=null;
+  const cleanupDialog=$('cleanupDialog'),cleanupCanvas=$('cleanupCanvas'),cleanupCtx=cleanupCanvas.getContext('2d');
+  const cleanupSurface=$('cleanupSurface'),cleanupCursor=$('cleanupCursor'),cleanupSize=$('cleanupSize');
+  const cleanupApply=$('cleanupApply'),cleanupStatus=$('cleanupStatus'),cleanupErase=$('cleanupErase'),cleanupRestore=$('cleanupRestore');
+  let cleanupJob=null,cleanupMode='erase';
+
+  function didRemoveBackground(layer){
+    // Projects saved before this toggle kept the pre-AI source but not an explicit AI status.
+    return !!layer&&(layer.backgroundRemoved===true||
+      (layer.backgroundRemoved!==false&&!!layer.originalSrc&&layer.src!==layer.originalSrc));
+  }
+  function syncBackgroundAction(layer=selected()){
+    const removed=didRemoveBackground(layer);
+    effectsRemove.textContent=removed?'Background Cleanup':'Remove Background AI';
+    effectsRemove.title=(removed?'Brush away leftover background':'Remove background using AI')+' · Hold R and drag to erase rectangles';
+    effectsRemove.disabled=!!quickBackgroundJob||!layer?.image||layer.type!=='image'||layer.locked||!layer.visible;
+  }
+  function applyRemovedBackground(layer,source,src,image){
+    layer.originalSrc=layer.originalSrc||source;
+    layer.src=src;layer.image=image;layer.backgroundRemoved=true;
+  }
+
+  function setCleanupMode(mode){
+    cleanupMode=mode;
+    cleanupErase.setAttribute('aria-pressed',String(mode==='erase'));
+    cleanupRestore.setAttribute('aria-pressed',String(mode==='restore'));
+    cleanupStatus.textContent=mode==='erase'?'Brush over unwanted pixels to make them transparent.':'Brush to restore pixels from before this cleanup session.';
+  }
+  function openBackgroundCleanup(){
+    if(batch.busy||backgroundJob||quickBackgroundJob||!blurPanel.hidden||modalOpen()){
+      notify('Finish the current operation first.');return;
+    }
+    const layer=selected();
+    if(!layer?.image||layer.type!=='image'||layer.locked||!layer.visible||!didRemoveBackground(layer)){
+      notify('Select an unlocked image with its background already removed.');return;
+    }
+    const width=layer.image.naturalWidth||layer.image.width,height=layer.image.naturalHeight||layer.image.height;
+    if(!width||!height||width*height>50000000){notify('This image is too large for the cleanup brush.');return}
+    try{
+      cleanupCanvas.width=width;cleanupCanvas.height=height;
+      cleanupCtx.drawImage(layer.image,0,0,width,height);
+      clearRectangleErasures(cleanupCtx,layer.rectangleErasures,width,height);
+      cleanupJob={layer,page:batch.current,source:layer.src,image:layer.image,rects:layer.rectangleErasures,stroke:null,dirty:false,saving:false};
+      cleanupApply.disabled=true;cleanupCursor.hidden=true;setCleanupMode('erase');cleanupDialog.showModal();
+    }catch(_){cleanupJob=null;notify('Could not open the image for cleanup.')}
+  }
+  function cleanupBrushPoint(event){
+    const bounds=cleanupCanvas.getBoundingClientRect(),sx=cleanupCanvas.width/bounds.width,sy=cleanupCanvas.height/bounds.height;
+    if(!Number.isFinite(sx)||!Number.isFinite(sy))return null;
+    return {x:Math.max(0,Math.min(cleanupCanvas.width,(event.clientX-bounds.left)*sx)),
+      y:Math.max(0,Math.min(cleanupCanvas.height,(event.clientY-bounds.top)*sy)),radius:Number(cleanupSize.value)*sx/2};
+  }
+  function paintCleanupSegment(job,stroke,end){
+    const a=stroke.last,b=end,r=stroke.radius,angle=Math.atan2(b.y-a.y,b.x-a.x);
+    const c=cleanupCtx,w=cleanupCanvas.width,h=cleanupCanvas.height;
+    c.save();c.beginPath();
+    if(a.x===b.x&&a.y===b.y)c.arc(a.x,a.y,r,0,Math.PI*2);
+    else{
+      const nx=-Math.sin(angle)*r,ny=Math.cos(angle)*r;
+      c.moveTo(a.x+nx,a.y+ny);c.lineTo(b.x+nx,b.y+ny);
+      c.arc(b.x,b.y,r,angle+Math.PI/2,angle-Math.PI/2,true);
+      c.lineTo(a.x-nx,a.y-ny);
+      c.arc(a.x,a.y,r,angle-Math.PI/2,angle+Math.PI/2,true);
+    }
+    c.closePath();c.clip();c.clearRect(0,0,w,h);
+    if(stroke.mode==='restore'){
+      c.drawImage(job.image,0,0,w,h);clearRectangleErasures(c,job.rects,w,h);
+    }
+    c.restore();stroke.last=end;job.dirty=true;cleanupApply.disabled=false;
+  }
+  function showCleanupCursor(event){
+    const bounds=cleanupSurface.getBoundingClientRect(),size=Number(cleanupSize.value);
+    cleanupCursor.style.left=(event.clientX-bounds.left)+'px';
+    cleanupCursor.style.top=(event.clientY-bounds.top)+'px';
+    cleanupCursor.style.width=cleanupCursor.style.height=size+'px';
+    cleanupCursor.hidden=false;
+  }
+  cleanupErase.onclick=()=>setCleanupMode('erase');
+  cleanupRestore.onclick=()=>setCleanupMode('restore');
+  cleanupSize.oninput=()=>{$('cleanupSizeValue').textContent=cleanupSize.value};
+  cleanupCanvas.addEventListener('pointerdown',event=>{
+    const job=cleanupJob;
+    if(event.button!==0||!job||job.saving||job.stroke)return;
+    const point=cleanupBrushPoint(event);if(!point)return;
+    event.preventDefault();cleanupCanvas.setPointerCapture(event.pointerId);
+    const stroke={pointer:event.pointerId,last:point,radius:point.radius,mode:cleanupMode};
+    job.stroke=stroke;paintCleanupSegment(job,stroke,point);showCleanupCursor(event);
+  });
+  cleanupCanvas.addEventListener('pointermove',event=>{
+    const job=cleanupJob;if(!job||job.saving)return;
+    showCleanupCursor(event);
+    const stroke=job.stroke;if(!stroke||stroke.pointer!==event.pointerId)return;
+    const point=cleanupBrushPoint(event);if(point)paintCleanupSegment(job,stroke,point);
+  });
+  cleanupCanvas.addEventListener('pointerleave',()=>{cleanupCursor.hidden=true});
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])cleanupCanvas.addEventListener(type,event=>{
+    const job=cleanupJob,stroke=job?.stroke;if(!stroke||stroke.pointer!==event.pointerId)return;
+    job.stroke=null;
+    if(type==='pointerup'){
+      const point=cleanupBrushPoint(event);
+      if(point&&(point.x!==stroke.last.x||point.y!==stroke.last.y))paintCleanupSegment(job,stroke,point);
+    }
+    cleanupCursor.hidden=true;
+  });
+  function discardCleanup(){
+    cleanupJob=null;cleanupCursor.hidden=true;cleanupCanvas.width=cleanupCanvas.height=1;
+  }
+  $('cleanupCancel').onclick=()=>{discardCleanup();cleanupDialog.close()};
+  cleanupDialog.addEventListener('close',()=>{if(!cleanupDialog.open)discardCleanup()});
+  cleanupApply.onclick=async()=>{
+    const job=cleanupJob;if(!job?.dirty||job.stroke||job.saving)return;
+    job.saving=true;cleanupApply.disabled=true;
+    try{
+      const src=cleanupCanvas.toDataURL('image/png');
+      if(!src.startsWith('data:image/png;base64,'))throw Error('Could not encode the image.');
+      const image=await loadImage(src);
+      if(cleanupJob!==job||!cleanupDialog.open)return;
+      const {layer}=job;
+      if(batch.current!==job.page||!state.layers.includes(layer)||layer.src!==job.source||layer.locked||!layer.visible)throw Error('The layer changed. Close the brush and try again.');
+      remember();layer.src=src;layer.image=image;layer.backgroundRemoved=true;delete layer.rectangleErasures;
+      discardCleanup();cleanupDialog.close();render();notify('Background cleanup applied. Use Undo to revert.');
+    }catch(error){if(cleanupJob===job){job.saving=false;cleanupApply.disabled=false;cleanupStatus.textContent=error.message}}
+  };
   const backgroundScan=document.createElement('div');backgroundScan.className='background-scan';backgroundScan.hidden=true;backgroundScan.setAttribute('aria-hidden','true');stage.append(backgroundScan);
   function refreshBackgroundScan(){const job=quickBackgroundJob,l=job?.layer;const show=!!(job?.running&&l&&batch.current===job.page&&state.layers.includes(l));backgroundScan.hidden=!show;if(!show)return;backgroundScan.style.left=`${l.x/S*100}%`;backgroundScan.style.top=`${l.y/S*100}%`;backgroundScan.style.width=`${l.w/S*100}%`;backgroundScan.style.height=`${l.h/S*100}%`;backgroundScan.style.transform=`translate(-50%, -50%) rotate(${l.angle}deg)`}
   const renderBeforeScan=render;render=function(){renderBeforeScan();refreshBackgroundScan()};
@@ -502,7 +662,7 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
     if(!layer?.image||layer.type!=='image'||layer.locked||!layer.visible){notify('Select a visible, unlocked image layer first.');return}
     if(!/^data:image\/(png|jpeg|webp);base64,/i.test(layer.src||'')){notify('Use an uploaded local image.');return}
     const job={layer,page,model,source:layer.src,running:false,worker:null};quickBackgroundJob=job;effectsRemove.disabled=true;
-    const finish=()=>{job.worker?.terminate();job.worker=null;if(quickBackgroundJob===job)quickBackgroundJob=null;effectsRemove.disabled=false;refreshBackgroundScan()};
+    const finish=()=>{job.worker?.terminate();job.worker=null;if(quickBackgroundJob===job)quickBackgroundJob=null;syncBackgroundAction();refreshBackgroundScan()};
     try{
       if(!await AbkBackgroundModels.isReady(model)){finish();notify('Selected model is not downloaded. Open Remove background on the left to download it.');return}
       if(batch.current!==page||!page.layers.includes(layer)||layer.src!==job.source||layer.locked){finish();notify('The image changed. Select it and try again.');return}
@@ -517,18 +677,18 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
           const src=output.toDataURL('image/png'),image=await loadImage(src);
           if(quickBackgroundJob!==job)return;
           if(batch.current!==page||!state.layers.includes(layer)||layer.src!==job.source||layer.locked){finish();notify('The original layer changed; the result was not applied.');return}
-          remember();layer.originalSrc=layer.originalSrc||job.source;layer.src=src;layer.image=image;finish();render();notify('Background removed. Use Undo to restore.');
+          remember();applyRemovedBackground(layer,job.source,src,image);finish();render();notify('Background removed. Use Undo to restore.');
         }catch(error){finish();notify('Could not apply background removal: '+error.message)}
       };
       job.worker.onerror=()=>{if(quickBackgroundJob===job){finish();notify('Unable to run the model. Check your connection and try again.')}};
       job.worker.postMessage({type:'remove',src:job.source,model});
     }catch(error){finish();notify('Could not start background removal: '+error.message)}
   }
-  function renderBackgroundRestore(){const layer=selected();if(!layer?.originalSrc||layer.src===layer.originalSrc||!layer.image)return;const restoreButton=button('Restore original image','Restore the original before background removal',async()=>{if(layer.locked){notify('Unlock the layer first.');return}const page=batch.current,source=layer.src;try{const image=await loadImage(layer.originalSrc);if(batch.current!==page||!state.layers.includes(layer)||layer.src!==source){notify('The layer changed; original image was not restored.');return}remember();layer.src=layer.originalSrc;layer.image=image;render();notify('Original image restored.')}catch(_){notify('Could not restore the original image.')}});properties.append(restoreButton)}
+  function renderBackgroundRestore(){const layer=selected();syncBackgroundAction(layer);if(!layer?.originalSrc||!layer.image||!didRemoveBackground(layer))return;const restoreButton=button('Restore original image','Restore the original before background removal',async()=>{if(layer.locked){notify('Unlock the layer first.');return}const page=batch.current,source=layer.src;try{const image=await loadImage(layer.originalSrc);if(batch.current!==page||!state.layers.includes(layer)||layer.src!==source){notify('The layer changed; original image was not restored.');return}remember();layer.src=layer.originalSrc;layer.image=image;layer.backgroundRemoved=false;render();notify('Original image restored.')}catch(_){notify('Could not restore the original image.')}});properties.append(restoreButton)}
   function cancelBackgroundJob(){if(backgroundJob?.worker)backgroundJob.worker.terminate();backgroundJob=null;$('backgroundApply').disabled=true;}
   backgroundDialog.addEventListener('close',cancelBackgroundJob);$('backgroundCancel').onclick=()=>backgroundDialog.close();
   function startSingleBackground(){const layer=selected();if(batch.busy){notify('Wait until batch processing finishes.');return}if(!layer?.image){notify('Select an image layer first.');return}if(layer.locked||!layer.visible){notify('Select a visible, unlocked image layer.');return}if(!/^data:image\/(png|jpeg|webp);base64,/i.test(layer.src||'')){notify('Use an uploaded local image.');return}cancelBackgroundJob();const job={page:batch.current,layer,source:layer.src,model:backgroundModel,worker:null,result:null};backgroundJob=job;$('backgroundBefore').src=job.source;$('backgroundAfter').removeAttribute('src');$('backgroundStatus').textContent='Starting background removal…';$('backgroundProgress').removeAttribute('value');$('backgroundApply').disabled=true;backgroundDialog.showModal();try{job.worker=new Worker('abk-background-worker.js?v=3',{type:'module'});job.worker.onmessage=async event=>{if(backgroundJob!==job)return;const message=event.data||{};if(message.type==='status'){$('backgroundStatus').textContent=message.message;$('backgroundProgress').removeAttribute('value')}else if(message.type==='progress'){$('backgroundStatus').textContent=`Downloading model file: ${message.value}%`;$('backgroundProgress').value=message.value}else if(message.type==='ready'){$('backgroundStatus').textContent='Model ready. Processing image…';$('backgroundProgress').removeAttribute('value')}else if(message.type==='error'){$('backgroundStatus').textContent=`Could not remove background: ${message.message}. Check your connection and try again.`;job.worker.terminate();job.worker=null}else if(message.type==='result'){try{const {width,height,pixels}=message;if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>50000000||!(pixels instanceof ArrayBuffer)||pixels.byteLength!==width*height*4)throw Error('Invalid image data');const output=document.createElement('canvas');output.width=width;output.height=height;output.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),width,height),0,0);job.result=output.toDataURL('image/png');$('backgroundAfter').src=job.result;$('backgroundStatus').textContent='Preview ready. Check the edges before applying.';$('backgroundProgress').value=100;$('backgroundApply').disabled=false}catch(error){$('backgroundStatus').textContent=`Could not prepare preview: ${error.message}`}finally{job.worker.terminate();job.worker=null}}};job.worker.onerror=()=>{if(backgroundJob!==job)return;$('backgroundStatus').textContent='Unable to load or run the AI model. Check your connection and use a local server.';job.worker.terminate();job.worker=null};job.worker.postMessage({type:'remove',src:job.source,model:job.model})}catch(_){$('backgroundStatus').textContent='This browser could not start the background-removal worker.'}};
-  $('backgroundApply').onclick=async()=>{const job=backgroundJob;if(!job?.result)return;$('backgroundApply').disabled=true;try{const image=await loadImage(job.result);if(backgroundJob!==job||batch.current!==job.page||!state.layers.includes(job.layer)||job.layer.src!==job.source||job.layer.locked){if(backgroundJob===job)$('backgroundStatus').textContent='The original layer changed. Cancel and try again.';return}remember();job.layer.originalSrc=job.layer.originalSrc||job.source;job.layer.src=job.result;job.layer.image=image;backgroundDialog.close();render();notify('Background removed. Undo or restore the original at any time.')}catch(_){if(backgroundJob===job){$('backgroundStatus').textContent='Could not apply the result. Try again.';$('backgroundApply').disabled=false}}};
+  $('backgroundApply').onclick=async()=>{const job=backgroundJob;if(!job?.result)return;$('backgroundApply').disabled=true;try{const image=await loadImage(job.result);if(backgroundJob!==job||batch.current!==job.page||!state.layers.includes(job.layer)||job.layer.src!==job.source||job.layer.locked){if(backgroundJob===job)$('backgroundStatus').textContent='The original layer changed. Cancel and try again.';return}remember();applyRemovedBackground(job.layer,job.source,job.result,image);backgroundDialog.close();render();notify('Background removed. Undo or restore the original at any time.')}catch(_){if(backgroundJob===job){$('backgroundStatus').textContent='Could not apply the result. Try again.';$('backgroundApply').disabled=false}}};
   const batchDialog=$('backgroundBatchDialog'),batchList=$('bgBatchList'),batchStatus=$('bgBatchStatus'),batchProgress=$('bgBatchProgress');
   let backgroundBatch=null;
   function openBackgroundBatch(){
@@ -626,7 +786,7 @@ $('export').onclick=async()=>{const options=await requestExportLimit($('export')
         const {page,layer}=entry;
         if(!batch.pages.includes(page)||!page.layers.includes(layer)||layer.src!==entry.source||layer.locked){skipped++;continue}
         if(!affected.has(page)){page.undo.push(JSON.stringify(page.layers.map(({image,...item})=>item)));if(page.undo.length>25)page.undo.shift();page.redo.length=0;affected.add(page)}
-        layer.originalSrc=layer.originalSrc||entry.source;layer.src=entry.result;layer.image=image;applied++;
+        applyRemovedBackground(layer,entry.source,entry.result,image);applied++;
       }catch(_){skipped++}
     }
     if(backgroundBatch!==job||job.cancelled)return;
