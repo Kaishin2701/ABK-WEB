@@ -14,7 +14,7 @@
     return {x:left,y:top,w:right-left,h:bottom-top};
   }
   function alphaBounds(data,width,height,threshold=16){let minX=width,minY=height,maxX=-1,maxY=-1;for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(data[(y*width+x)*4+3]>threshold){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}return maxX<0?null:{x:minX/width,y:minY/height,w:(maxX-minX+1)/width,h:(maxY-minY+1)/height}}
-  function quickLayout(front,back){const height=Math.min(630,500*front.h/front.w,500*back.h/back.w);for(const [layer,x,y] of [[front,350,605],[back,670,365]]){const ratio=layer.w/layer.h;layer.h=height;layer.w=height*ratio;layer.x=x;layer.y=y;layer.angle=0}}
+  function quickLayout(front,back){const height=Math.min(750,600*front.h/front.w,600*back.h/back.w);for(const [layer,x,y] of [[front,330,570],[back,670,410]]){const ratio=layer.w/layer.h;layer.h=height;layer.w=height*ratio;layer.x=x;layer.y=y;layer.angle=0}}
   function quickKitLayout(shirt,shorts){for(const [layer,slot] of [[shirt,{x:410,y:380,w:500,h:570}],[shorts,{x:605,y:710,w:340,h:400}]]){const scale=Math.min(slot.w/layer.w,slot.h/layer.h);layer.w*=scale;layer.h*=scale;layer.x=slot.x;layer.y=slot.y;layer.angle=0}}
   function quickSingleLayout(layer){const scale=Math.min(840/layer.w,800/layer.h);layer.w*=scale;layer.h*=scale;layer.x=500;layer.y=500;layer.angle=0}
   return {cropOf,applyCrop,dragCrop,alphaBounds,quickLayout,quickKitLayout,quickSingleLayout};

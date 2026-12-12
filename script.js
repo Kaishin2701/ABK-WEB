@@ -1,7 +1,13 @@
 const UPDATE_LOG_ENTRIES = [
     {
-        version: '9.4.2',
+        version: '9.4.3',
         label: 'Current release',
+        title: 'Larger Shirt layouts and mouse-free editing shortcuts',
+        description: 'Quick Edit Shirt now uses larger, equal-height front and back images with refined positioning. Hold B or R at the pointer position, move to preview a rectangle, and release the key to apply blur or erase without pressing a mouse button. Escape or losing focus cancels the pending region. Kit and single-image layouts remain unchanged.'
+    },
+    {
+        version: '9.4.2',
+        label: 'Previous release',
         title: 'Manual background cleanup in ABK Image',
         description: 'After AI background removal, the same button opens Background Cleanup with an adjustable erase brush and a restore brush. Hold R and drag to erase rectangular regions on any unlocked image layer, even before running AI. Each completed rectangle can be undone separately.'
     },
@@ -338,4 +344,3 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
-

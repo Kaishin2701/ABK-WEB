@@ -96,18 +96,14 @@ test('Pages converts vertical wheel motion to horizontal scrolling only when it 
   Object.assign(strip,{scrollWidth:400,scrollLeft:0});assert.equal(wheel(120),false);
 });
 
-test('Hold B commits consecutive rectangular drags across image layers without opening the Blur panel',async()=>{
+test('Hold B starts at the hovered pointer and commits on release without mouse buttons',async()=>{
   const {byId,nodes,save,openProject,key,keyUp}=editor();
   const image=(id,x)=>({id,type:'image',src:'data:image/png;base64,AAAA',x,y:500,w:300,h:200,angle:0,visible:true,opacity:1});
   await openProject({version:1,layers:[image('left',250),image('right',750)]});
-  const canvas=byId('stage').children[0];
-  const at=(type,clientX,clientY)=>canvas.emit(type,{clientX,clientY});
-  key('b');
-  at('pointerdown',200,450);at('pointermove',270,500);at('pointerup',270,500);
-  key('b',{repeat:true});
-  at('pointerdown',700,460);at('pointerup',800,540);
-  at('pointerdown',230,505);at('pointerup',290,560);
-  keyUp('b');
+  const canvas=byId('stage').children[0],at=(x,y)=>canvas.emit('pointermove',{clientX:x,clientY:y});
+  at(200,450);key('b');at(270,500);key('b',{repeat:true});keyUp('b');
+  at(700,460);key('b');at(800,540);keyUp('b');
+  at(230,505);key('b');at(290,560);keyUp('b');
   assert.equal(nodes.find(n=>n.className==='blur-panel').hidden,true);
   const result=await save();
   assert.deepEqual(result.layers.map(l=>l.blur.strokes.map(s=>s.shape)),[['rectangle','rectangle'],['rectangle']]);
@@ -116,35 +112,30 @@ test('Hold B commits consecutive rectangular drags across image layers without o
   assert.deepEqual((await save()).layers.map(l=>l.blur.strokes.length),[1,1]);
 });
 
-test('Hold B ignores typing and cancels unfinished rectangles on release or lost focus',async()=>{
+test('Keyboard rectangles ignore typing, empty clicks and invalid pointers; Escape and lost focus cancel',async()=>{
   const {byId,save,openProject,key,keyUp,blurWindow}=editor();
   await openProject({version:1,layers:[{id:'image',type:'image',src:'data:image/png;base64,AAAA',x:500,y:500,w:300,h:200,angle:0,visible:true,opacity:1}]});
-  const canvas=byId('stage').children[0];
-  const at=(type,clientX,clientY)=>canvas.emit(type,{clientX,clientY});
-  const drag=()=>{at('pointerdown',450,450);at('pointermove',550,550);at('pointerup',550,550)};
-  key('b',{target:{closest:()=>true}});at('pointerdown',500,500);at('pointerup',500,500);keyUp('b');
+  const canvas=byId('stage').children[0],at=(x,y)=>canvas.emit('pointermove',{clientX:x,clientY:y});
+  key('b');keyUp('b');
+  at(450,450);key('b',{target:{closest:()=>true}});at(550,550);keyUp('b');
+  at(450,450);key('b');keyUp('b');
+  at(450,450);key('b');at(550,550);key('Escape');keyUp('b');
+  at(450,450);key('b');at(550,550);blurWindow();keyUp('b');
+  canvas.emit('pointerleave');key('b');keyUp('b');
   assert.equal((await save()).layers[0].blur,undefined);
-  key('b');at('pointerdown',450,450);at('pointermove',550,550);keyUp('b');at('pointerup',550,550);
-  key('b');at('pointerdown',450,450);at('pointermove',550,550);blurWindow();at('pointerup',550,550);
-  assert.equal((await save()).layers[0].blur,undefined);
-  key('b');drag();keyUp('b');
+  at(450,450);key('b');at(550,550);keyUp('b');
   assert.equal((await save()).layers[0].blur.strokes.length,1);
 });
 
-test('Hold R erases several rectangles on an unprocessed image without changing its source or AI status',async()=>{
-  const {byId,key,keyUp,saveProject,openProject,nodes}=editor(),src='data:image/png;base64,AAAA';
-  await openProject({version:1,layers:[
-    {id:'photo',type:'image',src,x:500,y:500,w:400,h:200,angle:0,visible:true,opacity:1}
-  ]});
-  const canvas=byId('stage').children[0],at=(type,clientX,clientY)=>canvas.emit(type,{clientX,clientY});
-  key('r');
-  at('pointerdown',400,450);at('pointermove',500,500);at('pointerup',500,500);
-  at('pointerdown',600,550);at('pointerup',500,500);
-  at('pointerdown',470,480);at('pointermove',490,490);keyUp('r');at('pointerup',490,490);
+test('Hold R erases on key release before AI and preserves rectangles through Undo and reopen',async()=>{
+  const {byId,key,keyUp,saveProject,openProject,nodes,blurWindow}=editor(),src='data:image/png;base64,AAAA';
+  await openProject({version:1,layers:[{id:'photo',type:'image',src,x:500,y:500,w:400,h:200,angle:0,visible:true,opacity:1}]});
+  const canvas=byId('stage').children[0],at=(x,y)=>canvas.emit('pointermove',{clientX:x,clientY:y});
+  at(400,450);key('r');at(500,500);keyUp('r');
+  at(600,550);key('r');at(500,500);keyUp('r');
+  at(470,480);key('r');at(490,490);blurWindow();keyUp('r');
   const saved=await saveProject(),layer=saved.pages[0].layers[0];
-  assert.equal(layer.src,src);
-  assert.equal(layer.backgroundRemoved,undefined);
-  assert.equal(layer.blur,undefined);
+  assert.equal(layer.src,src);assert.equal(layer.backgroundRemoved,undefined);assert.equal(layer.blur,undefined);
   assert.deepEqual(layer.rectangleErasures,[[.25,.25,.5,.5],[.5,.5,.75,.75]]);
   assert.ok(nodes.some(n=>n.clearedRects?.some(rect=>String(rect)==='25,25,25,25')));
   assert.equal(nodes.find(n=>n.className==='image-effects-toolbar').children[1].textContent,'Remove Background AI');
